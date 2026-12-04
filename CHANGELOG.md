@@ -2,6 +2,9 @@
 
 ## 0.4.7 - Unreleased
 
+### Fixed
+- Declare the fleet's `xcode-27` runner for actionlint so the documented workflow validation accepts the required macOS build runner.
+
 ## 0.4.6 - 2026-11-15
 
 **Highlights:** Preserve 60db audio prefixes, accept the full documented speed range, and update the patched Go build toolchain.
