@@ -20,6 +20,7 @@
 - Add opt-in ChatGPT `--keep-alive` on Unix: prepare a fresh session during playback, reuse the in-memory voice catalog, and send narration over the active WebRTC channel to reduce repeat-request startup delay without reusing conversation history.
 - Reduce streaming PCM player startup buffering from 500 ms to 250 ms while retaining enough audio for macOS render blocks and delivery jitter; start the ChatGPT WebRTC audio clock before the data channel opens.
 - Avoid a blocked writer when buffered playback fails, honor cancellation while waiting for Oto startup, and report Oto playback errors.
+- Declare the fleet's `xcode-27` runner for actionlint so the documented workflow validation accepts the required macOS build runner.
 
 ## 0.4.6 - 2026-11-15
 
