@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/steipete/sag/internal/elevenlabs"
+	"github.com/steipete/sag/internal/localtts"
 	"github.com/steipete/sag/internal/sixtydb"
 	"github.com/steipete/sag/internal/tts"
 )
@@ -13,6 +14,7 @@ import (
 const (
 	providerElevenLabs = "elevenlabs"
 	providerSixtyDB    = "60db"
+	providerLocal      = "local"
 )
 
 type activeProvider struct {
@@ -21,6 +23,7 @@ type activeProvider struct {
 
 	elevenlabs *elevenlabs.Client
 	sixtydb    *sixtydb.Client
+	local      *localtts.Client
 }
 
 // resolveSixtyDBKey resolves the 60db API key from its dedicated env vars.
@@ -49,6 +52,18 @@ func ensureProviderConfigured() error {
 }
 
 func selectProvider() (activeProvider, error) {
+	switch cfg.Provider {
+	case "local":
+		client, err := localtts.NewClient(cfg.BaseURL)
+		if err != nil {
+			return activeProvider{}, err
+		}
+		return activeProvider{name: providerLocal, voices: client, local: client}, nil
+	case "", "auto":
+	default:
+		return activeProvider{}, fmt.Errorf("unknown provider %q; use auto or local", cfg.Provider)
+	}
+
 	elKey, err := resolveElevenLabsKey()
 	if err != nil {
 		return activeProvider{}, err
