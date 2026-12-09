@@ -37,7 +37,7 @@ func init() {
 
 	cmd := &cobra.Command{
 		Use:   "voices",
-		Short: "List available ElevenLabs voices",
+		Short: "List available voices",
 		PreRunE: func(_ *cobra.Command, _ []string) error {
 			return ensureProviderConfigured()
 		},
@@ -56,6 +56,9 @@ func init() {
 			provider, err := selectProvider()
 			if err != nil {
 				return err
+			}
+			if provider.name == providerLocal && opts.try {
+				return errors.New("local runtime previews are not supported; use speak with --voice")
 			}
 			client := provider.voices
 			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
@@ -84,7 +87,7 @@ func init() {
 			}
 
 			needsMeta := opts.query != "" || len(labelFilters) > 0 || opts.try
-			if needsMeta {
+			if needsMeta && provider.name != providerLocal {
 				cachePath, cacheErr := voiceCachePath()
 				if cacheErr != nil {
 					fmt.Fprintf(os.Stderr, "warning: voice cache disabled: %v\n", cacheErr)

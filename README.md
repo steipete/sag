@@ -2,6 +2,20 @@
 
 One-liner TTS that works like `say`: stream to speakers by default, list voices, or save audio files.
 
+## Local speech (separately managed runtime)
+
+Select `--provider local` to use a local [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) runtime. Install and start that runtime separately using its documentation, download the model once, and bind it to loopback. Sag does not download models, start services, or embed an inference runtime.
+
+```bash
+sag --provider local voices
+sag --provider local --base-url http://127.0.0.1:8880/v1 --voice-id af_heart "Hello locally"
+sag --provider local --voice-id af_heart --speed 1.2 -o speech.mp3 "Saved locally"
+```
+
+Local mode uses `POST /v1/audio/speech` and `GET /v1/audio/voices`, with default model `kokoro` (override with `--model-id`). It supports voice IDs, MP3 playback/streaming/file output, text arguments/stdin/files, speed/rate, and the existing timeout controls. Hosted-only tuning flags are rejected. `voices --try` is unavailable; use `speak` to preview a local voice.
+
+**Local boundary:** sag only connects to literal loopback IP addresses, disables HTTP proxies, refuses redirects, and never reads or sends hosted-provider credentials in local mode. Hostnames (including `localhost`), non-loopback IPs, URL credentials, queries and fragments are rejected. Select a trusted runtime configured for on-device synthesis and offline operation after model setup; sag cannot control that separate process's network behavior. Runtime installation, model licensing, acceleration, downloads and updates remain outside sag. No automatic fallback to a hosted provider occurs.
+
 ## Install
 Homebrew (macOS):
 ```bash
@@ -170,6 +184,6 @@ ffprobe -v quiet -show_entries format=duration -of csv=p=0 long.mp3
   - Build: `go build ./cmd/sag`
 
 ## Limitations
-- One provider API key is required.
+- Hosted mode requires a provider API key; local mode requires a separately running local runtime.
 - Voice defaults to first available if not provided.
 - Non-mac platforms: playback still works via MP3/WAV decoding + `oto`, but device selection flags are no-ops.

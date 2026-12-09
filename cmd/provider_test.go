@@ -12,7 +12,8 @@ func resetProviderEnv(t *testing.T) {
 	cfg.APIKey = ""
 	cfg.APIKeyFile = ""
 	cfg.BaseURL = ""
-	t.Cleanup(func() { cfg.APIKey = ""; cfg.APIKeyFile = ""; cfg.BaseURL = "" })
+	cfg.Provider = ""
+	t.Cleanup(func() { cfg.APIKey = ""; cfg.APIKeyFile = ""; cfg.BaseURL = ""; cfg.Provider = "" })
 	for _, k := range []string{
 		"ELEVENLABS_API_KEY", "SAG_API_KEY",
 		"ELEVENLABS_API_KEY_FILE", "SAG_API_KEY_FILE",

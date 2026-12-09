@@ -2,6 +2,9 @@
 
 ## 0.4.7 - Unreleased
 
+### Added
+- Add an explicit loopback-only adapter for a separately managed Kokoro-FastAPI runtime, with no hosted credentials or automatic fallback. Thanks @peetzweg. (#46)
+
 ### Fixed
 - Declare the fleet's `xcode-27` runner for actionlint so the documented workflow validation accepts the required macOS build runner.
 
