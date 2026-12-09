@@ -6,6 +6,7 @@
 - Add an explicit loopback-only adapter for a separately managed Kokoro-FastAPI runtime, with no hosted credentials or automatic fallback. Thanks @peetzweg. (#46)
 
 ### Fixed
+- Pin release-workflows v1.13.1 to restore baseline Linux amd64 compatibility for split CGO release builds and reject newer CPU requirements before upload.
 - Declare the fleet's `xcode-27` runner for actionlint so the documented workflow validation accepts the required macOS build runner.
 
 ## 0.4.6 - 2026-11-15
