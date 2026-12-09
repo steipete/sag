@@ -45,10 +45,38 @@ jobs:
         uses: actions/configure-pages@v6
 
       - name: Upload artifact
+        id: upload
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist/docs-site
           include-hidden-files: true
+
+      - name: Wait for artifact discovery
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        with:
+          script: |
+            const path = require('node:path');
+            const { execFileSync } = require('node:child_process');
+            const directory = path.join(process.env.RUNNER_TEMP, 'pages-artifact-client');
+            // Match deploy-pages' artifact client and run-scoped Results service.
+            execFileSync('npm', ['install', '--prefix', directory, '--no-save', '--ignore-scripts', '--no-audit', '--no-fund', '@actions/artifact@2.1.8']);
+            const { DefaultArtifactClient } = require(path.join(directory, 'node_modules/@actions/artifact'));
+            const client = new DefaultArtifactClient();
+            for (let attempt = 1; attempt <= 12; attempt++) {
+              try {
+                const { artifacts } = await client.listArtifacts();
+                if (artifacts.some(artifact => String(artifact.id) === process.env.ARTIFACT_ID && artifact.name === 'github-pages')) {
+                  return;
+                }
+              } catch {
+                core.info('Artifact discovery request failed; retrying.');
+              }
+              core.info(`Waiting for Pages artifact discovery (${attempt}/12)`);
+              await new Promise(resolve => setTimeout(resolve, 5000));
+            }
+            throw new Error('Uploaded Pages artifact is not discoverable');
 
       - name: Deploy
         id: deployment
