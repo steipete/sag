@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.5.1 - Unreleased
+
 ## 0.5.0 - 2026-12-09
 
 **Highlights:** Use a separately managed local Kokoro speech runtime through an explicit loopback-only adapter, and restore baseline Linux amd64 release compatibility.
