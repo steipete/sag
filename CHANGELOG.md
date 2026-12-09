@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.4.7 - Unreleased
+## 0.5.0 - 2026-12-09
+
+**Highlights:** Use a separately managed local Kokoro speech runtime through an explicit loopback-only adapter, and restore baseline Linux amd64 release compatibility.
 
 ### Added
 - Add an explicit loopback-only adapter for a separately managed Kokoro-FastAPI runtime, with no hosted credentials or automatic fallback. Thanks @peetzweg. (#46)

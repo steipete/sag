@@ -7,7 +7,7 @@ One-liner TTS that works like `say`: stream to speakers by default, list voices,
 Select `--provider local` to use a local [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) runtime. Install and start that runtime separately using its documentation, download the model once, and bind it to loopback. Sag does not download models, start services, or embed an inference runtime.
 
 ```bash
-sag --provider local voices
+sag voices --provider local
 sag --provider local --base-url http://127.0.0.1:8880/v1 --voice-id af_heart "Hello locally"
 sag --provider local --voice-id af_heart --speed 1.2 -o speech.mp3 "Saved locally"
 ```
