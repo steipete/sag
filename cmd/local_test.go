@@ -17,9 +17,11 @@ func TestLocalCommandSavesSpeechWithoutReadingHostedCredentials(t *testing.T) {
 	resetProviderEnv(t)
 	resetRootCommandState()
 	t.Cleanup(resetRootCommandState)
-	// Neither invalid hosted credential file may be read in local mode.
+	// Local mode must not read any hosted provider's credential file.
 	t.Setenv("ELEVENLABS_API_KEY_FILE", filepath.Join(t.TempDir(), "missing"))
 	t.Setenv("SIXTYDB_API_KEY_FILE", filepath.Join(t.TempDir(), "missing"))
+	t.Setenv("OPENAI_API_KEY_FILE", filepath.Join(t.TempDir(), "missing"))
+	t.Setenv("DEEPGRAM_API_KEY_FILE", filepath.Join(t.TempDir(), "missing"))
 	var payload localtts.Request
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/audio/speech" {
