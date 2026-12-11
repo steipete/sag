@@ -8,6 +8,7 @@ import (
 	"github.com/steipete/sag/internal/chatgpt"
 	"github.com/steipete/sag/internal/deepgram"
 	"github.com/steipete/sag/internal/elevenlabs"
+	"github.com/steipete/sag/internal/localtts"
 	"github.com/steipete/sag/internal/openai"
 	"github.com/steipete/sag/internal/sixtydb"
 	"github.com/steipete/sag/internal/tts"
@@ -19,6 +20,7 @@ const (
 	providerOpenAI     = "openai"
 	providerChatGPT    = "chatgpt"
 	providerDeepgram   = "deepgram"
+	providerLocal      = "local"
 )
 
 type activeProvider struct {
@@ -31,6 +33,7 @@ type activeProvider struct {
 	openai     *openai.Client
 	chatgpt    *chatgpt.Client
 	deepgram   *deepgram.Client
+	local      *localtts.Client
 }
 
 func resolveProviderKey(provider, env string) (string, error) {
@@ -57,6 +60,16 @@ func resolveDeepgramKey() (string, error) { return resolveProviderKey("deepgram"
 
 func selectProvider() (activeProvider, error) {
 	selected := strings.ToLower(strings.TrimSpace(cfg.Provider))
+	if selected == "auto" {
+		selected = ""
+	}
+	if selected == providerLocal {
+		client, err := localtts.NewClient(cfg.BaseURL)
+		if err != nil {
+			return activeProvider{}, err
+		}
+		return activeProvider{name: providerLocal, voices: client, local: client}, nil
+	}
 	// ChatGPT is always explicit; signing in must not alter existing defaults.
 	if selected == providerChatGPT {
 		if cfg.APIKey != "" || cfg.APIKeyFile != "" || cfg.BaseURL != "" {
@@ -78,7 +91,7 @@ func selectProvider() (activeProvider, error) {
 		return activeProvider{name: providerDeepgram, voices: client, deepgram: client}, nil
 	}
 	if selected != "" && selected != providerElevenLabs && selected != providerSixtyDB && selected != providerOpenAI {
-		return activeProvider{}, fmt.Errorf("unknown provider %q (choose elevenlabs, 60db, openai, chatgpt, or deepgram)", selected)
+		return activeProvider{}, fmt.Errorf("unknown provider %q (choose auto, elevenlabs, 60db, openai, chatgpt, deepgram, or local)", selected)
 	}
 	var active activeProvider
 	for _, candidate := range []struct {

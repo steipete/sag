@@ -1,10 +1,10 @@
 # Providers
 
-`sag` supports ElevenLabs, 60db, OpenAI Realtime, Deepgram Aura, and experimental ChatGPT account voices. Use `--provider elevenlabs|60db|openai|chatgpt|deepgram` for explicit selection. ChatGPT uses a separate account login. ChatGPT and Deepgram are never auto-selected. Automatic selection preserves existing ElevenLabs/60db commands and uses OpenAI only when neither existing provider is configured.
+`sag` supports ElevenLabs, 60db, OpenAI Realtime, Deepgram Aura, experimental ChatGPT account voices, and a separately managed local Kokoro runtime. Use `--provider elevenlabs|60db|openai|chatgpt|deepgram|local` for explicit selection. ChatGPT uses a separate account login. ChatGPT, Deepgram, and local require explicit selection. The default `--provider auto` preserves existing ElevenLabs/60db commands and uses OpenAI only when neither existing provider is configured.
 
 ## Selecting a provider
 
-| Keys set | Active provider |
+| Keys set | Active provider with `--provider auto` |
 | --- | --- |
 | `ELEVENLABS_API_KEY` / `SAG_API_KEY` or `--api-key` / `--api-key-file` only | ElevenLabs |
 | `SIXTYDB_API_KEY` or `SIXTYDB_API_KEY_FILE` only | 60db |

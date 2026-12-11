@@ -2,6 +2,20 @@
 
 One-liner TTS that works like `say`: stream to speakers by default, list voices, or save audio files.
 
+## Local speech (separately managed runtime)
+
+Select `--provider local` to use a local [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) runtime. Install and start that runtime separately using its documentation, download the model once, and bind it to loopback. Sag does not download models, start services, or embed an inference runtime.
+
+```bash
+sag voices --provider local
+sag --provider local --base-url http://127.0.0.1:8880/v1 --voice-id af_heart "Hello locally"
+sag --provider local --voice-id af_heart --speed 1.2 -o speech.mp3 "Saved locally"
+```
+
+Local mode uses `POST /v1/audio/speech` and `GET /v1/audio/voices`, with default model `kokoro` (override with `--model-id`). It supports voice IDs, MP3 playback/streaming/file output, text arguments/stdin/files, speed/rate, and the existing timeout controls. Hosted-only tuning flags are rejected. `voices --try` is unavailable; use `speak` to preview a local voice.
+
+**Local boundary:** sag only connects to literal loopback IP addresses, disables HTTP proxies, refuses redirects, and never reads or sends hosted-provider credentials in local mode. Hostnames (including `localhost`), non-loopback IPs, URL credentials, queries and fragments are rejected. Select a trusted runtime configured for on-device synthesis and offline operation after model setup; sag cannot control that separate process's network behavior. Runtime installation, model licensing, acceleration, downloads and updates remain outside sag. No automatic fallback to a hosted provider occurs.
+
 ## Install
 Homebrew (macOS):
 ```bash
@@ -26,19 +40,20 @@ sudo apt install build-essential pkg-config libasound2-dev
 
 ## Configuration
 
-`sag` supports four API-key TTS providers and an experimental ChatGPT account provider:
+`sag` supports four API-key TTS providers, an experimental ChatGPT account provider, and a separately managed local runtime:
 
 - **ElevenLabs** — `ELEVENLABS_API_KEY` (or `--api-key`, or `--api-key-file` / `ELEVENLABS_API_KEY_FILE` / `SAG_API_KEY_FILE`)
 - **OpenAI Realtime** — `OPENAI_API_KEY` (or `OPENAI_API_KEY_FILE`)
 - **Deepgram Aura** — explicit `--provider deepgram`, with `DEEPGRAM_API_KEY` (or `DEEPGRAM_API_KEY_FILE`).
 - **60db** (`api.60db.ai`) — `SIXTYDB_API_KEY` (or `SIXTYDB_API_KEY_FILE`)
+- **Local Kokoro runtime** — explicit `--provider local`, using a loopback endpoint.
 - **ChatGPT account** — explicit `--provider chatgpt`, with a separate sign-in and an installed Codex CLI.
 
 Selection rules:
-- `--provider elevenlabs|60db|openai|chatgpt|deepgram` explicitly selects a provider.
-- Otherwise, a configured ElevenLabs or 60db provider is used. Configuring both still requires explicit selection.
+- `--provider elevenlabs|60db|openai|chatgpt|deepgram|local` explicitly selects a provider.
+- With the default `--provider auto`, a configured ElevenLabs or 60db provider is used. Configuring both still requires explicit selection.
 - OpenAI is auto-selected only when neither ElevenLabs nor 60db is configured; ambient OpenAI credentials do not change existing commands.
-- No key set → error.
+- Automatic selection requires a configured API key.
 
 Optional ElevenLabs defaults: `ELEVENLABS_VOICE_ID` or `SAG_VOICE_ID`. Override the active provider host with `--base-url`.
 
@@ -244,6 +259,6 @@ ffprobe -v quiet -show_entries format=duration -of csv=p=0 long.mp3
   - Build: `go build ./cmd/sag`
 
 ## Limitations
-- One provider API key is required.
+- API-key providers require their own key, ChatGPT requires a separate account login, and local mode requires a separately running loopback runtime.
 - Voice defaults to first available if not provided.
 - Non-mac platforms: playback still works via MP3/WAV decoding + `oto`, but device selection flags are no-ops.

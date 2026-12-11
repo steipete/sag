@@ -16,6 +16,7 @@ import (
 	"github.com/steipete/sag/internal/chatgpt"
 	"github.com/steipete/sag/internal/deepgram"
 	"github.com/steipete/sag/internal/elevenlabs"
+	"github.com/steipete/sag/internal/localtts"
 	"github.com/steipete/sag/internal/openai"
 	"github.com/steipete/sag/internal/sixtydb"
 	"github.com/steipete/sag/internal/tts"
@@ -64,7 +65,7 @@ func init() {
 
 	cmd := &cobra.Command{
 		Use:   "speak [text]",
-		Short: "Speak the provided text using the configured TTS provider",
+		Short: "Speak the provided text using the selected TTS provider (default: stream to speakers)",
 		Long:  "If no text argument is provided, the command reads from stdin.\n\nTip: run `sag prompting` for model-specific prompting tips and recommended flag combinations.",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -221,6 +222,13 @@ func init() {
 				convertFunc = func(ctx context.Context) ([]byte, error) {
 					return provider.sixtydb.ConvertTTS(ctx, payload)
 				}
+			case providerLocal:
+				if err := prepareLocalOptions(cmd, &opts); err != nil {
+					return err
+				}
+				payload := localtts.Request{Model: opts.modelID, Input: text, Voice: opts.voiceID, Speed: opts.speed, ResponseFormat: "mp3"}
+				streamFunc = func(ctx context.Context) (io.ReadCloser, error) { return provider.local.StreamTTS(ctx, payload) }
+				convertFunc = func(ctx context.Context) ([]byte, error) { return provider.local.ConvertTTS(ctx, payload) }
 			default:
 				return fmt.Errorf("unsupported provider %q", provider.name)
 			}
@@ -819,4 +827,23 @@ func inferFormatFromExt(path string) string {
 	default:
 		return ""
 	}
+}
+
+func prepareLocalOptions(cmd *cobra.Command, opts *speakOptions) error {
+	for _, flag := range []string{"stability", "similarity", "similarity-boost", "style", "speaker-boost", "no-speaker-boost", "seed", "normalize", "lang", "latency-tier"} {
+		if cmd.Flags().Changed(flag) {
+			return fmt.Errorf("local runtime does not support --%s", flag)
+		}
+	}
+	if !cmd.Flags().Changed("model-id") {
+		opts.modelID = "kokoro"
+	}
+	if strings.TrimSpace(opts.modelID) == "" {
+		return errors.New("local runtime requires a model ID")
+	}
+	if opts.outputFmt != "mp3" && !strings.HasPrefix(opts.outputFmt, "mp3_") {
+		return errors.New("local runtime adapter supports MP3 output only")
+	}
+	opts.outputFmt = "mp3"
+	return nil
 }

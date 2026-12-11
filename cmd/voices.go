@@ -54,6 +54,9 @@ func init() {
 			if err != nil {
 				return err
 			}
+			if provider.name == providerLocal && opts.try {
+				return errors.New("local runtime previews are not supported; use speak with --voice")
+			}
 			client := provider.voices
 			ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
 			defer cancel()

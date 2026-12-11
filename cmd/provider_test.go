@@ -119,6 +119,7 @@ func TestProviderVoiceDetails(t *testing.T) {
 		{providerOpenAI, "OPENAI_API_KEY", false},
 		{providerDeepgram, "DEEPGRAM_API_KEY", false},
 		{providerChatGPT, "", false},
+		{providerLocal, "", false},
 	} {
 		t.Run(provider.name, func(t *testing.T) {
 			if provider.key != "" {

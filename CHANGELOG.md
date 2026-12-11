@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.7 - Unreleased
+## 0.5.1 - Unreleased
 
 ### Added
 - Deepgram Aura voice support with explicit provider selection, a live voice catalog, streaming PCM playback, and validated WAV output using a dedicated API key.
@@ -20,6 +20,17 @@
 - Add opt-in ChatGPT `--keep-alive` on Unix: prepare a fresh session during playback, reuse the in-memory voice catalog, and send narration over the active WebRTC channel to reduce repeat-request startup delay without reusing conversation history.
 - Reduce streaming PCM player startup buffering from 500 ms to 250 ms while retaining enough audio for macOS render blocks and delivery jitter; start the ChatGPT WebRTC audio clock before the data channel opens.
 - Avoid a blocked writer when buffered playback fails, honor cancellation while waiting for Oto startup, and report Oto playback errors.
+
+## 0.5.0 - 2026-12-09
+
+**Highlights:** Use a separately managed local Kokoro speech runtime through an explicit loopback-only adapter, and restore baseline Linux amd64 release compatibility.
+
+### Added
+- Add an explicit loopback-only adapter for a separately managed Kokoro-FastAPI runtime, with no hosted credentials or automatic fallback. Thanks @peetzweg. (#46)
+
+### Fixed
+- Pin release-workflows v1.13.1 to restore baseline Linux amd64 compatibility for split CGO release builds and reject newer CPU requirements before upload.
+- Wait for uploaded documentation artifacts to become discoverable before GitHub Pages deployment.
 - Declare the fleet's `xcode-27` runner for actionlint so the documented workflow validation accepts the required macOS build runner.
 
 ## 0.4.6 - 2026-11-15

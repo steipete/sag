@@ -22,6 +22,8 @@ func TestOpenAIProviderSelection(t *testing.T) {
 		wantError                  bool
 	}{
 		{"auto", "", "", "", "key", providerOpenAI, false},
+		{"explicit auto", "auto", "", "", "key", providerOpenAI, false},
+		{"explicit auto with existing key", "auto", "key", "", "key", providerElevenLabs, false},
 		{"existing ElevenLabs", "", "key", "", "key", providerElevenLabs, false},
 		{"existing 60db", "", "", "key", "key", providerSixtyDB, false},
 		{"explicit OpenAI", "openai", "key", "key", "key", providerOpenAI, false},

@@ -26,7 +26,7 @@ Required for any TTS or voice call. `sag --help`, `sag prompting`, and `sag --ve
 | Deepgram | `DEEPGRAM_API_KEY` | Explicit `--provider deepgram`; takes precedence over its key file. |
 | Deepgram | `DEEPGRAM_API_KEY_FILE` | Read the key from a file. |
 
-Choose `--provider elevenlabs|60db|openai|chatgpt|deepgram` to select explicitly. Automatic selection prefers an existing ElevenLabs or 60db configuration; an ambient OpenAI key does not change it. Configuring both ElevenLabs and 60db is still ambiguous. OpenAI is auto-selected when neither is configured. With explicit selection, only the selected provider's key sources are read. The legacy `--api-key` and `--api-key-file` flags remain ElevenLabs-only.
+Choose `--provider elevenlabs|60db|openai|chatgpt|deepgram|local` to select explicitly. The default `--provider auto` prefers an existing ElevenLabs or 60db configuration; an ambient OpenAI key does not change it. Configuring both ElevenLabs and 60db is still ambiguous. OpenAI is auto-selected when neither is configured. With explicit selection, only the selected provider's key sources are read. The legacy `--api-key` and `--api-key-file` flags remain ElevenLabs-only.
 
 The file form is handy for agents and containers:
 
