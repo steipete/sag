@@ -2,7 +2,7 @@ module github.com/steipete/sag
 
 go 1.25.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/ebitengine/oto/v3 v3.5.1

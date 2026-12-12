@@ -2,6 +2,9 @@
 
 ## 0.5.1 - Unreleased
 
+### Fixed
+- Build and test with Go 1.27.5 for patched HTTP and JSON standard-library vulnerabilities while retaining the Go 1.25 source minimum.
+
 ## 0.5.0 - 2026-12-09
 
 **Highlights:** Use a separately managed local Kokoro speech runtime through an explicit loopback-only adapter, and restore baseline Linux amd64 release compatibility.
