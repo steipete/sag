@@ -121,7 +121,7 @@ func TestResolveTextEmptyFile(t *testing.T) {
 
 func TestApplyRateOverridesInvalidSpeed(t *testing.T) {
 	opts := &speakOptions{speed: 0.3, rateWPM: 200}
-	if err := applyRateAndSpeed(opts); err != nil {
+	if err := applyRateAndSpeed(opts, providerElevenLabs); err != nil {
 		t.Fatalf("applyRateAndSpeed error: %v", err)
 	}
 	want := float64(200) / float64(defaultWPM)
@@ -132,7 +132,7 @@ func TestApplyRateOverridesInvalidSpeed(t *testing.T) {
 
 func TestApplyRateAndSpeedInvalidSpeed(t *testing.T) {
 	opts := &speakOptions{speed: 0.3}
-	if err := applyRateAndSpeed(opts); err == nil {
+	if err := applyRateAndSpeed(opts, providerElevenLabs); err == nil {
 		t.Fatalf("expected speed validation error")
 	}
 }
@@ -140,21 +140,21 @@ func TestApplyRateAndSpeedInvalidSpeed(t *testing.T) {
 func TestApplyRateAndSpeedAllowsEndpoints(t *testing.T) {
 	for _, speed := range []float64{0.5, 2.0} {
 		opts := &speakOptions{speed: speed}
-		if err := applyRateAndSpeed(opts); err != nil {
+		if err := applyRateAndSpeed(opts, providerElevenLabs); err != nil {
 			t.Fatalf("speed %v: %v", speed, err)
 		}
 		if opts.speed != speed {
 			t.Fatalf("speed changed from %v to %v", speed, opts.speed)
 		}
 	}
-	if err := applyRateAndSpeed(&speakOptions{speed: 0.49}); err == nil {
+	if err := applyRateAndSpeed(&speakOptions{speed: 0.49}, providerElevenLabs); err == nil {
 		t.Fatal("expected error below 0.5")
 	}
-	if err := applyRateAndSpeed(&speakOptions{speed: 2.01}); err == nil {
+	if err := applyRateAndSpeed(&speakOptions{speed: 2.01}, providerElevenLabs); err == nil {
 		t.Fatal("expected error above 2.0")
 	}
 	opts := &speakOptions{rateWPM: 2 * defaultWPM}
-	if err := applyRateAndSpeed(opts); err != nil {
+	if err := applyRateAndSpeed(opts, providerElevenLabs); err != nil {
 		t.Fatalf("rate %d: %v", opts.rateWPM, err)
 	}
 	if opts.speed != 2 {
