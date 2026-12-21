@@ -1,71 +1,28 @@
 # Providers
 
-`sag` supports two HTTP TTS backends. The CLI auto-selects the provider from your configured credentials; there is no `--provider` flag.
-
-## Selecting a provider
-
-| Keys set | Active provider |
-| --- | --- |
-| `ELEVENLABS_API_KEY` / `SAG_API_KEY` or `--api-key` / `--api-key-file` only | ElevenLabs |
-| `SIXTYDB_API_KEY` or `SIXTYDB_API_KEY_FILE` only | 60db |
-| both | error |
-| neither | error |
-
-Use `--base-url` to override the active provider host.
-
-## 60db routes sag uses
-
-The 60db integration is deliberately limited to routes verified against the live service:
-
-| Capability | Route | Notes |
+| Provider | Selection | Speech and playback |
 | --- | --- | --- |
-| Voice listing | `GET /default-voices` | Workspace-default voices; queried first. |
-| Voice listing | `GET /myvoices` | User-created voices; appended after defaults and deduped by `voice_id`. |
-| Speak | `POST /tts-synthesize` | Live response is NDJSON containing base64 PCM chunks; sag validates the complete response and wraps it as 48 kHz mono WAV. |
+| ElevenLabs | Only ElevenLabs credentials configured | [HTTP or WebSocket](streaming.md), [multiple formats](formats.md), [voice catalog](voices.md), timing, models, dictionaries, effects and quota |
+| 60db | Only 60db credentials configured | Buffered mono WAV, 48 kHz |
+| Local | Explicit `--provider local` | Separately managed Kokoro-FastAPI, MP3 |
 
-For 60db, `sag` validates error and incomplete markers even on HTTP 200 responses, handles single- and double-encoded chunks used by the live service, rejects malformed or empty audio, and enforces per-chunk, per-frame, and total-audio limits. The adapter also retains support for the documented JSON envelope if the service returns it.
+All three accept voice IDs, text arguments, stdin, input files, speed or rate, playback, file output, timeout and metrics. See [configuration](configuration.md).
 
-## Flag behavior
+## 60db
 
-### Supported on both providers
+`GET /default-voices` and `GET /myvoices` form one catalog. When necessary `GET /voices/{id}` supplies details and preview audio. Metadata for filters and previews can be cached for 24 hours under the OS user cache at `sag/voices.json`.
 
-- `-v, --voice`
-- `-r, --rate`
-- `--speed`
-- `--stability`
-- `--similarity` / `--similarity-boost`
-- `--format`
-- `--play` / `--no-play`
-- `-o, --output`
-- `--timeout`
-- `--metrics`
+`POST /tts-synthesize` returns NDJSON audio. sag validates frames, decodes chunks and wraps raw PCM as WAV. Use `-o speech.wav`. Explicit streaming and non-WAV output are rejected. Speed accepts 0.5–2.0. Stability and similarity use 0–1 and map to 0–100. Omit model selection, style, speaker boost, seed, normalization, language, latency and ElevenLabs-specific options.
 
-### ElevenLabs-only
+## Local Kokoro
 
-These flags are passed through to ElevenLabs and rejected on 60db:
+Install [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) and its model separately. Bind a trusted runtime to loopback. Use the runtime's own setup instructions for acceleration, licensing and offline operation.
 
-- `--model-id`
-- `--style`
-- `--speaker-boost`
-- `--no-speaker-boost`
-- `--seed`
-- `--normalize`
-- `--lang`
-- `--latency-tier`
+```sh
+sag voices --provider local
+sag --provider local --voice-id af_heart -o local.mp3 "Hello locally."
+```
 
-### Parameter translation
+The default base URL is `http://127.0.0.1:8880/v1`. The client calls `/audio/voices` and `/audio/speech` with the default model `kokoro`. Override it with `--model-id`. Use MP3, streaming or buffered, and speed 0.5–2.0. Use `speak` to preview a voice. Hosted tuning and `voices --try` are unavailable.
 
-- `--stability` and `--similarity` stay in the CLI's `0..1` range and are scaled to 60db's documented `0..100` request values.
-- 60db sends 48 kHz mono PCM; byte prefixes that resemble JSON or incomplete MP3 headers are preserved. Sag wraps it as WAV, so `--format wav` and `.wav` output are supported.
-
-## Streaming, files, and playback
-
-- ElevenLabs can stream in the requested output format, so `--stream` and `--format` work together.
-- 60db uses validated full-response synthesis because the live `/tts-stream` route does not provide a working compatible stream.
-- Sag disables its default streaming mode automatically for 60db. Explicit `--stream` is an error.
-- 60db output is WAV only. It works with file output and both `afplay` and `oto` playback.
-
-## Voice metadata notes
-
-- `sag voices --try` uses `GET /voices/:id` on 60db to fetch `sample_url` when the list responses do not include preview URLs.
-- 60db voice `model` and `categories` values are exposed as CLI labels so `--query` and `--label model=...` still work.
+The client accepts literal loopback HTTP(S) addresses only. It rejects hostnames including `localhost`, credentials, query strings, fragments and redirects. It disables proxies, skips hosted credentials and has no hosted fallback. sag cannot enforce offline operation of another process. [Issue #46](https://github.com/steipete/sag/issues/46) tracks platform-specific offline verification.

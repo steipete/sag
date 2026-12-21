@@ -20,6 +20,8 @@ func resetRootCommandState() {
 	var reset func(*cobra.Command)
 	reset = func(cmd *cobra.Command) {
 		cmd.SetArgs(nil)
+		cmd.SetOut(nil)
+		cmd.SetErr(nil)
 		resetFlags(cmd.Flags())
 		resetFlags(cmd.PersistentFlags())
 		for _, sub := range cmd.Commands() {

@@ -20,8 +20,8 @@ func TestInferFormatFromExt(t *testing.T) {
 	}{
 		{"out.mp3", "mp3_44100_128"},
 		{"out.MP3", "mp3_44100_128"},
-		{"audio.wav", "pcm_44100"},
-		{"audio.WAVE", "pcm_44100"},
+		{"audio.wav", "wav_44100"},
+		{"audio.WAVE", "wav_44100"},
 		{"voice.ogg", "opus_48000_64"},
 		{"voice.OPUS", "opus_48000_64"},
 		{"audio.unknown", ""},
@@ -343,7 +343,7 @@ func TestStreamAndPlayWritesOutput(t *testing.T) {
 	opts := speakOptions{voiceID: "v1", outputPath: out, stream: true, play: false}
 
 	if _, err := streamAndPlay(context.Background(), opts, func(ctx context.Context) (io.ReadCloser, error) {
-		return client.StreamTTS(ctx, opts.voiceID, elevenlabs.TTSRequest{Text: "hi"}, 0)
+		return client.StreamTTS(ctx, opts.voiceID, elevenlabs.TTSRequest{Text: "hi"})
 	}); err != nil {
 		t.Fatalf("streamAndPlay error: %v", err)
 	}
@@ -414,7 +414,7 @@ func TestStreamAndPlayWithPlayback(t *testing.T) {
 	opts := speakOptions{voiceID: "v1", play: true, stream: true}
 
 	if _, err := streamAndPlay(context.Background(), opts, func(ctx context.Context) (io.ReadCloser, error) {
-		return client.StreamTTS(ctx, opts.voiceID, elevenlabs.TTSRequest{Text: "hi"}, 0)
+		return client.StreamTTS(ctx, opts.voiceID, elevenlabs.TTSRequest{Text: "hi"})
 	}); err != nil {
 		t.Fatalf("streamAndPlay error: %v", err)
 	}

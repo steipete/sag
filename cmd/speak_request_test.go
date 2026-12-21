@@ -53,13 +53,9 @@ func TestBuildElevenLabsTTSRequest_DefaultsOmitOptionalFields(t *testing.T) {
 	if req.LanguageCode != "" {
 		t.Fatalf("expected language_code to be empty, got %q", req.LanguageCode)
 	}
-	if req.VoiceSettings == nil || req.VoiceSettings.Speed == nil {
-		t.Fatalf("expected voice_settings.speed to be set")
+	if req.VoiceSettings != nil {
+		t.Fatal("unexpected overrides for stored voice settings")
 	}
-	if req.VoiceSettings.Stability != nil || req.VoiceSettings.SimilarityBoost != nil || req.VoiceSettings.Style != nil || req.VoiceSettings.UseSpeakerBoost != nil {
-		t.Fatalf("expected optional voice settings to be nil")
-	}
-
 	b, err := json.Marshal(req)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -121,11 +117,11 @@ func TestBuildElevenLabsTTSRequest_InvalidNormalize(t *testing.T) {
 
 func TestBuildElevenLabsTTSRequest_InvalidLang(t *testing.T) {
 	cmd, opts := newSpeakTestCommand(t)
-	if err := cmd.Flags().Parse([]string{"--lang", "eng"}); err != nil {
+	if err := cmd.Flags().Parse([]string{"--lang", "en-US"}); err != nil {
 		t.Fatalf("parse flags: %v", err)
 	}
 	_, err := buildElevenLabsTTSRequest(cmd, *opts, "hello")
-	if err == nil || !strings.Contains(err.Error(), "lang must be a 2-letter") {
+	if err == nil || !strings.Contains(err.Error(), "lang must be a 2- or 3-letter") {
 		t.Fatalf("expected lang error, got %v", err)
 	}
 }

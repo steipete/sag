@@ -68,14 +68,3 @@ func TestSelectProvider_NeitherErrors(t *testing.T) {
 		t.Fatal("expected error when no API key is set")
 	}
 }
-
-func TestEnsureProviderConfigured(t *testing.T) {
-	resetProviderEnv(t)
-	if err := ensureProviderConfigured(); err == nil {
-		t.Fatal("expected error with no keys")
-	}
-	t.Setenv("SIXTYDB_API_KEY", "sd-key")
-	if err := ensureProviderConfigured(); err != nil {
-		t.Fatalf("expected 60db key to satisfy configuration, got %v", err)
-	}
-}

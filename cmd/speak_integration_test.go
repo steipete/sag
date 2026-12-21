@@ -19,6 +19,10 @@ func TestSpeakCommand_FlagsBuildRequestAndMetrics(t *testing.T) {
 	const voiceID = "abc1234567890123"
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			_, _ = w.Write([]byte(`[{"model_id":"eleven_multilingual_v2","can_do_text_to_speech":true,"can_use_style":true,"can_use_speaker_boost":true}]`))
+			return
+		}
 		if !strings.Contains(r.URL.Path, "/v1/text-to-speech/") {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -34,8 +38,8 @@ func TestSpeakCommand_FlagsBuildRequestAndMetrics(t *testing.T) {
 			t.Fatalf("decode body: %v", err)
 		}
 
-		if got["model_id"] != "eleven_v3" {
-			t.Fatalf("expected model_id eleven_v3, got %v", got["model_id"])
+		if got["model_id"] != "eleven_multilingual_v2" {
+			t.Fatalf("expected model_id eleven_multilingual_v2, got %v", got["model_id"])
 		}
 		if _, ok := got["output_format"]; ok {
 			t.Fatalf("expected output_format to be omitted from body, got %v", got["output_format"])
@@ -45,9 +49,6 @@ func TestSpeakCommand_FlagsBuildRequestAndMetrics(t *testing.T) {
 		}
 		if got["apply_text_normalization"] != "auto" {
 			t.Fatalf("expected apply_text_normalization auto, got %v", got["apply_text_normalization"])
-		}
-		if got["language_code"] != "en" {
-			t.Fatalf("expected language_code en, got %v", got["language_code"])
 		}
 
 		vs, ok := got["voice_settings"].(map[string]any)
@@ -93,7 +94,7 @@ func TestSpeakCommand_FlagsBuildRequestAndMetrics(t *testing.T) {
 		"--speaker-boost",
 		"--seed", "42",
 		"--normalize", "auto",
-		"--lang", "EN",
+		"--model-id", "eleven_multilingual_v2",
 		"Hello world",
 	})
 
@@ -109,7 +110,7 @@ func TestSpeakCommand_FlagsBuildRequestAndMetrics(t *testing.T) {
 	if !strings.Contains(stderr, "metrics: chars=") || !strings.Contains(stderr, "bytes=") || !strings.Contains(stderr, "dur=") {
 		t.Fatalf("expected metrics output, got %q", stderr)
 	}
-	if !strings.Contains(stderr, "provider=elevenlabs") || !strings.Contains(stderr, "model=eleven_v3") || !strings.Contains(stderr, "latencyTier=0") {
+	if !strings.Contains(stderr, "provider=elevenlabs") || !strings.Contains(stderr, "model=eleven_multilingual_v2") || !strings.Contains(stderr, "latencyTier=0") {
 		t.Fatalf("expected provider-specific metrics output, got %q", stderr)
 	}
 }
@@ -217,7 +218,7 @@ func TestSpeakCommand_SixtyDBMetricsOmitElevenLabsModel(t *testing.T) {
 	if !strings.Contains(stderr, "provider=60db") {
 		t.Fatalf("expected 60db provider in metrics, got %q", stderr)
 	}
-	if strings.Contains(stderr, "model=eleven_v3") || strings.Contains(stderr, "latencyTier=") {
+	if strings.Contains(stderr, "model=eleven_multilingual_v2") || strings.Contains(stderr, "latencyTier=") {
 		t.Fatalf("expected 60db metrics to omit ElevenLabs metadata, got %q", stderr)
 	}
 }
