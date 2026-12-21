@@ -23,23 +23,7 @@ func resolveElevenLabsKey() (string, error) {
 	if v := os.Getenv("ELEVENLABS_API_KEY"); v != "" {
 		return v, nil
 	}
-	if v := os.Getenv("SAG_API_KEY"); v != "" {
-		return v, nil
-	}
-	return "", nil
-}
-
-// ensureAPIKey resolves and stores the ElevenLabs API key, erroring if missing.
-func ensureAPIKey() error {
-	key, err := resolveElevenLabsKey()
-	if err != nil {
-		return err
-	}
-	if key == "" {
-		return fmt.Errorf("missing ElevenLabs API key (set --api-key, --api-key-file, or ELEVENLABS_API_KEY)")
-	}
-	cfg.APIKey = key
-	return nil
+	return os.Getenv("SAG_API_KEY"), nil
 }
 
 func resolveAPIKeyFromFile() (string, error) {
