@@ -1,189 +1,70 @@
-# sag 🗣️ — “Mac-style speech with ElevenLabs or 60db”
+# sag
 
-One-liner TTS that works like `say`: stream to speakers by default, list voices, or save audio files.
-
-## Local speech (separately managed runtime)
-
-Select `--provider local` to use a local [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) runtime. Install and start that runtime separately using its documentation, download the model once, and bind it to loopback. Sag does not download models, start services, or embed an inference runtime.
-
-```bash
-sag voices --provider local
-sag --provider local --base-url http://127.0.0.1:8880/v1 --voice-id af_heart "Hello locally"
-sag --provider local --voice-id af_heart --speed 1.2 -o speech.mp3 "Saved locally"
-```
-
-Local mode uses `POST /v1/audio/speech` and `GET /v1/audio/voices`, with default model `kokoro` (override with `--model-id`). It supports voice IDs, MP3 playback/streaming/file output, text arguments/stdin/files, speed/rate, and the existing timeout controls. Hosted-only tuning flags are rejected. `voices --try` is unavailable; use `speak` to preview a local voice.
-
-**Local boundary:** sag only connects to literal loopback IP addresses, disables HTTP proxies, refuses redirects, and never reads or sends hosted-provider credentials in local mode. Hostnames (including `localhost`), non-loopback IPs, URL credentials, queries and fragments are rejected. Select a trusted runtime configured for on-device synthesis and offline operation after model setup; sag cannot control that separate process's network behavior. Runtime installation, model licensing, acceleration, downloads and updates remain outside sag. No automatic fallback to a hosted provider occurs.
+Read text aloud or save audio from the command line. `sag "Hello"` works like macOS `say`. Use ElevenLabs or 60db with an API key, or a separately managed Kokoro runtime on loopback.
 
 ## Install
-Homebrew (macOS):
-```bash
-brew install steipete/tap/sag  # auto-taps steipete/tap
+
+[Download a release](https://github.com/steipete/sag/releases/latest) for macOS, Linux or Windows, or install `steipete/tap/sag` with Homebrew. For a source build, use Go 1.25 or newer and the [platform prerequisites](docs/install.md). This README describes main. Check `sag --version` and `sag speak --help` for the features in your binary.
+
+## Speak and save
+
+Set `ELEVENLABS_API_KEY` through your secret manager. For a key file, set `ELEVENLABS_API_KEY_FILE` instead. With one hosted provider configured, `sag` uses it automatically. Set `--provider local` explicitly for Kokoro. See [configuration](docs/configuration.md) for precedence and aliases.
+
+```sh
+sag voices --limit 3
+sag -o hello.mp3 "Hello."
+printf 'Kumusta.\n' | sag --model-id eleven_v4 --lang fil -o hello.wav --format wav_24000
+printf 'Welcome.\n' | sag -f - -o piped.mp3 --no-stream
 ```
 
-Prebuilt binaries:
-- Download Linux, macOS, and Windows archives from the [latest GitHub release](https://github.com/steipete/sag/releases/latest).
-- macOS downloads require macOS 15 or later and are Developer ID signed and notarized by Peter Steinberger, so direct downloads pass Gatekeeper.
-- On Linux, unpack the `linux_amd64` archive and place `sag` somewhere on your `PATH`, for example `/usr/local/bin`.
+Omit `-o` for speaker playback. Use `--play` with `-o` to do both. On macOS the default `afplay` waits for a complete file. `--player oto` can start playing MP3 while bytes arrive. Use `--no-play` for file-only formats. A generation deadline is optional. Set `--timeout 2m` or `SAG_TIMEOUT` if you need one.
 
-Go toolchain:
-```bash
-go install github.com/steipete/sag/cmd/sag@latest
-```
-Requires Go 1.25+.
+## ElevenLabs
 
-Debian/Ubuntu source build prerequisites:
-```bash
-sudo apt install build-essential pkg-config libasound2-dev
-```
+Set `ELEVENLABS_VOICE_ID` to an ID from `sag voices` for the following examples. [Legacy default voices expire December 31, 2026](https://elevenlabs.io/docs/help-center/product/voices/my-voices/what-are-default-voices). Check saved IDs before that date.
 
-## Configuration
-
-`sag` supports two TTS providers and auto-selects one from your configured credentials:
-
-- **ElevenLabs** — `ELEVENLABS_API_KEY` (or `--api-key`, or `--api-key-file` / `ELEVENLABS_API_KEY_FILE` / `SAG_API_KEY_FILE`)
-- **60db** (`api.60db.ai`) — `SIXTYDB_API_KEY` (or `SIXTYDB_API_KEY_FILE`)
-
-Selection rules:
-- Only one key set → that provider is used.
-- Both keys set → error; unset one provider key and retry.
-- Neither set → error.
-
-Optional ElevenLabs defaults: `ELEVENLABS_VOICE_ID` or `SAG_VOICE_ID`. Override the active provider host with `--base-url`.
-
-60db support is intentionally narrow and follows the live API behavior:
-- voice discovery merges `GET /default-voices` and `GET /myvoices`
-- synthesis uses `POST /tts-synthesize`, validates every NDJSON frame, and wraps the returned 48 kHz PCM as WAV
-- incomplete or malformed provider responses fail instead of producing a truncated file
-- 60db currently supports WAV playback/output only; its live synthesis response is buffered rather than streamed
-
-Shared speak flags that work on both providers include `--voice`, `--speed` / `--rate`, `--stability`, `--similarity`, `--play`, `--output`, `--timeout`, and `--metrics`. On 60db, `--format` accepts only `wav`, and an explicit `--stream` is rejected.
-
-ElevenLabs-only speak flags fail fast on 60db: `--model-id`, `--style`, `--speaker-boost` / `--no-speaker-boost`, `--seed`, `--normalize`, `--lang`, and `--latency-tier`. `--stability` / `--similarity` still use the CLI's `0..1` range and are scaled to 60db's documented `0..100` API values. See [docs/providers.md](docs/providers.md) for provider-specific details.
-
-## Usage
-
-Features:
-- macOS `say`-style default: `sag "Hello"` routes to `speak` automatically.
-- Streaming playback to speakers with optional file output. Playback failures promptly stop the upstream stream and return an error.
-- Voice discovery via `sag voices` and `-v ?`.
-- Speed/rate controls, latency tiers, and format inference from output extension.
-- Model selection via `--model-id` (defaults to `eleven_v3`; use `eleven_multilingual_v2` for a stable baseline).
-
-Speak with ElevenLabs streaming:
-```bash
-sag speak -v Roger "Hello world"
-```
-
-Call it like macOS `say`: omitting the subcommand pipes text to `speak` by default.
-```bash
-sag "Hello world"
-```
-
-macOS `say` compatibility shortcuts (subcommand optional):
-```bash
-sag -v Roger -r 200 "Faster speech"
-sag -o out.mp3 "Save to file"
-sag -v ?      # list voices
-```
-
-More examples:
-```bash
-echo "piped input" | sag speak -v Roger
-sag speak -v Roger --stream --latency-tier 3 "Faster start"
-sag speak -v Roger --speed 1.2 "Talk a bit faster"
-sag speak -v Roger --model-id eleven_multilingual_v2 "Use stable v2 baseline"
-sag speak -v Roger --output out.wav --format pcm_44100 "Wave output"
-SIXTYDB_API_KEY=... sag speak -v Aria --output out.wav --no-play "60db WAV output"
-```
-
-Key flags (subset):
-- `-v, --voice` voice name or ID (`?` to list)
-- `--api-key-file` read API key from a file
-- `-r, --rate` words per minute (maps to ElevenLabs speed; default 175)
-- `-f, --input-file` read text from file (`-` for stdin)
-- `-o, --output` write audio file; format inferred by extension (`.wav` -> PCM, `.mp3` -> MP3)
-- `--speed` explicit speed multiplier (0.5–2.0)
-- `--stability` v3: `0|0.5|1` (Creative/Natural/Robust); v2/v2.5: 0..1 (higher = more consistent, less expressive)
-- `--similarity` / `--similarity-boost` 0..1 (higher = closer to the reference voice)
-- `--style` 0..1 (higher = more stylized delivery; model/voice dependent)
-- `--speaker-boost` / `--no-speaker-boost` toggle clarity boost (model dependent)
-- `--seed` 0..4294967295 best-effort repeatability across runs
-- `--normalize` `auto|on|off` numbers/units/URLs normalization (when set)
-- `--lang` `en|de|fr|...` 2-letter ISO 639-1 language code (when set)
-- `--stream/--no-stream` stream while generating (default on)
-- `--latency-tier` 0–4 lower latency tiers
-- `--play/--no-play` control speaker playback
-- `--player auto|afplay|oto` choose playback backend (`auto` uses `afplay` on macOS and `oto` elsewhere; also configurable via `SAG_PLAYER`)
-- `--timeout` maximum TTS generation time, e.g. `--timeout 5m`; `0` means no internal timeout (default, also configurable via `SAG_TIMEOUT`)
-- `--metrics` print basic stats to stderr
-
-Voices:
-```bash
-sag voices --search english --limit 20
-sag voices --search english --limit 5 --try
-sag voices --query "crazy scientist" --limit 5 --try
-sag voices --label accent=british --label use_case=character --limit 10
-```
-
-## Prompting (make it sound better)
-Run:
-```bash
+```sh
+sag models
+sag quota
+sag voices --library --search narrator --limit 3
+sag voices --details "$ELEVENLABS_VOICE_ID"
+sag dictionaries
+sag effects
 sag prompting
 ```
 
-Highlights:
-- v2/v2.5: SSML pauses via `<break time="1.5s" />` (v3 does not support SSML breaks).
-- v3: use audio tags like `[whispers]` and pause tags like `[short pause]`.
-- Use the voice knobs: `--stability`, `--similarity`, `--style`, `--speaker-boost`, plus request controls `--seed`, `--normalize`, `--lang`.
+`sag models` shows the current speech models, character limits, language codes and support for speed, style and speaker boost. The HTTP default stays `eleven_v3`. It supports stability presets but has no speed or similarity control. Use `eleven_v4` or `eleven_v4_turbo` for longer scripts, `eleven_multilingual_v2` for speed, style and speaker boost, and `eleven_flash_v2_5` for low-latency input streaming. See [models](docs/models.md) and [prompting](docs/prompting.md).
 
-## Models / engines
-
-`sag` supports any ElevenLabs `model_id` via `--model-id` (we pass it through). Practical defaults + common IDs:
-
-| Engine | `--model-id` | Prompting style | Best for |
-|---|---|---|---|
-| v3 (alpha) | `eleven_v3` (default) | Audio tags like `[whispers]`, `[short pause]` (no SSML `<break>`) | Most expressive / “acting” |
-| v2 (stable) | `eleven_multilingual_v2` | SSML `<break>` supported | Reliable baseline, simple prompts |
-| v2.5 Flash | `eleven_flash_v2_5` | SSML `<break>` supported | Ultra-low latency (~75ms) + 50% lower price per character |
-| v2.5 Turbo | `eleven_turbo_v2_5` | SSML `<break>` supported | Low latency (~250–300ms) + 50% lower price per character |
-
-Notes:
-- SSML `<break>` works on v2/v2.5, not v3. Use pause tags on v3 instead.
-- Input limits differ by engine (v3: 5,000 chars; v2: 10,000 chars; v2.5 Turbo/Flash: 40,000 chars). If you hit limits, chunk text and stitch audio.
-- `--normalize on` may not be available for v2.5 Turbo/Flash (higher latency); prefer `auto`/`off` if it errors.
-- Source of truth: ElevenLabs “Models” docs.
-
-## Timeout considerations
-
-Longer text can take more than a minute to generate, especially with `eleven_v3`. By default, `sag` does not add its own generation timeout, so callers such as agents, scripts, shells, or CI jobs can choose the right outer timeout without getting a valid-but-truncated audio file from an internal SIGTERM.
-
-If you want `sag` itself to stop a request, set an explicit duration:
-```bash
-sag --timeout 5m --no-play -o long.mp3 "Long text..."
-SAG_TIMEOUT=5m sag --no-play -o long.mp3 "Long text..."
+```sh
+sag --model-id eleven_v4 --stability 0.4 --similarity 0.8 --metrics --timestamps take.jsonl -o take.mp3 "Stay close."
+printf 'Ready.\nGo.\n' | sag --websocket --flush -o lines.mp3
 ```
 
-For long agent/script runs, give the outer process timeout enough headroom and verify generated audio duration when truncation would matter:
-```bash
-ffprobe -v quiet -show_entries format=duration -of csv=p=0 long.mp3
+HTTP streams audio by default after reading the full text. `--websocket` sends one line at a time and defaults to Flash v2.5. `--timestamps` saves character timing separately. `--metrics` includes the request ID for stitching when returned. WAV uses full HTTP conversion. Raw PCM supports streaming at all seven rates. [Streaming](docs/streaming.md) covers timing units, socket options and partial files. [Formats](docs/formats.md) lists every encoding and sample rate.
+
+## Other providers
+
+With only `SIXTYDB_API_KEY` or `SIXTYDB_API_KEY_FILE` set, use `sag voices` to pick a voice. 60db returns buffered 48 kHz WAV. Run a trusted [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) instance yourself for local MP3. The adapter disables proxies, rejects redirects and non-loopback addresses, and bypasses hosted credentials. The runtime owns model downloads and its own network behavior.
+
+```sh
+sag voices --provider local
+sag --provider local --voice-id af_heart -o local.mp3 "Hello locally."
 ```
+
+See [providers](docs/providers.md), the [full flag reference](docs/speak.md), [voice selection](docs/voices.md) and [troubleshooting](docs/troubleshooting.md).
 
 ## Development
-- With pnpm:
-  - `pnpm format`
-  - `pnpm lint`
-  - `pnpm test`
-  - `pnpm build`
-  - `pnpm sag -- --help` (passes args to the Go binary)
-- Direct Go:
-  - Format: `go fmt ./...`
-  - Lint: `golangci-lint run`
-  - Tests: `go test ./...`
-  - Build: `go build ./cmd/sag`
 
-## Limitations
-- Hosted mode requires a provider API key; local mode requires a separately running local runtime.
-- Voice defaults to first available if not provided.
-- Non-mac platforms: playback still works via MP3/WAV decoding + `oto`, but device selection flags are no-ops.
+```sh
+pnpm check
+pnpm build
+pnpm docs:build
+```
+
+The default tests use local fixtures. To exercise the live ElevenLabs APIs with a workspace voice, provide `ELEVENLABS_API_KEY` in the environment and explicitly enable the paid test.
+
+```sh
+SAG_LIVE=1 go test -count=1 -run '^TestLive$' -v ./internal/elevenlabs
+```
+
+Set `ELEVENLABS_VOICE_ID` to a suitable workspace voice. If unset, the suite looks for a premade voice and stops if none is available. The suite needs catalog, subscription and speech permissions. It sends short synthetic phrases, reads the first active pronunciation dictionary if present and creates no voice or dictionary. See [architecture and tests](docs/architecture.md).

@@ -46,11 +46,6 @@ func resolveSixtyDBKey() (string, error) {
 	return "", nil
 }
 
-func ensureProviderConfigured() error {
-	_, err := selectProvider()
-	return err
-}
-
 func selectProvider() (activeProvider, error) {
 	switch cfg.Provider {
 	case "local":

@@ -4,291 +4,176 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"path"
+	"strconv"
 	"strings"
-
-	"github.com/steipete/sag/internal/tts"
+	"time"
 )
 
-// Client talks to the ElevenLabs HTTP API.
+// Client authenticates requests to one ElevenLabs origin.
 type Client struct {
 	baseURL    string
 	apiKey     string
 	httpClient *http.Client
 }
 
-// NewClient returns a Client configured with the given API key and base URL.
+// NewClient uses the caller's context for generation deadlines.
 func NewClient(apiKey, baseURL string) *Client {
 	if baseURL == "" {
 		baseURL = "https://api.elevenlabs.io"
 	}
-	return &Client{
-		baseURL:    baseURL,
-		apiKey:     apiKey,
-		httpClient: &http.Client{},
-	}
+	return &Client{baseURL: baseURL, apiKey: apiKey, httpClient: &http.Client{
+		// A redirect could forward xi-api-key to another host.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
 }
 
-// Voice is re-exported from the shared voice-catalog package so existing
-// callers can keep using elevenlabs.Voice while query/filter code stays shared.
-type (
-	// Voice represents a voice entry returned by ElevenLabs.
-	Voice = tts.Voice
-)
-
-type listVoicesResponse struct {
-	Voices []Voice `json:"voices"`
-	Next   *string `json:"next_page_token,omitempty"`
-}
-
-type listVoicesV2Response struct {
-	Voices        []Voice `json:"voices"`
-	HasMore       bool    `json:"has_more"`
-	NextPageToken *string `json:"next_page_token,omitempty"`
-}
-
-// ListVoices fetches available voices.
-func (c *Client) ListVoices(ctx context.Context) ([]Voice, error) {
+func (c *Client) endpoint(route string, query url.Values) (*url.URL, error) {
 	u, err := url.Parse(c.baseURL)
-	if err != nil {
-		return nil, err
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.Fragment != "" {
+		return nil, errors.New("invalid ElevenLabs base URL")
 	}
-	u.Path = path.Join(u.Path, "/v1/voices")
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, err
+	u = u.JoinPath(route)
+	q := u.Query()
+	for k, v := range query {
+		q[k] = v
 	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("xi-api-key", c.apiKey)
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("list voices failed: %s", resp.Status)
-	}
-
-	var body listVoicesResponse
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, err
-	}
-	return body.Voices, nil
+	u.RawQuery = q.Encode()
+	return u, nil
 }
 
-// SearchVoices finds voices using the API's search query parameter.
-func (c *Client) SearchVoices(ctx context.Context, search string, limit int) ([]Voice, error) {
-	search = strings.TrimSpace(search)
-	if search == "" {
-		return c.ListVoices(ctx)
-	}
+func validID(id string) bool {
+	return strings.TrimSpace(id) != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/\\%?#")
+}
 
-	pageSize := 100
-	if limit > 0 && limit < pageSize {
-		pageSize = limit
+func (c *Client) get(ctx context.Context, route string, query url.Values, result any) error {
+	resp, err := c.request(ctx, route, query, nil)
+	if err != nil {
+		return err
 	}
+	defer func() { _ = resp.Body.Close() }()
+	if err := json.NewDecoder(resp.Body).Decode(result); err != nil {
+		return fmt.Errorf("decode %s: %w", route, err)
+	}
+	return nil
+}
 
-	voices := make([]Voice, 0, pageSize)
-	var nextPageToken *string
-	for {
-		u, err := url.Parse(c.baseURL)
+func (c *Client) request(ctx context.Context, route string, query url.Values, data []byte) (*http.Response, error) {
+	u, err := c.endpoint(route, query)
+	if err != nil {
+		return nil, err
+	}
+	method := http.MethodGet
+	if data != nil {
+		method = http.MethodPost
+	}
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(data))
 		if err != nil {
 			return nil, err
 		}
-		u.Path = path.Join(u.Path, "/v2/voices")
-		q := u.Query()
-		q.Set("search", search)
-		q.Set("page_size", fmt.Sprint(pageSize))
-		q.Set("include_total_count", "false")
-		if nextPageToken != nil && *nextPageToken != "" {
-			q.Set("next_page_token", *nextPageToken)
-		}
-		u.RawQuery = q.Encode()
-
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Accept", "application/json")
 		req.Header.Set("xi-api-key", c.apiKey)
-
+		req.Header.Set("Accept", "application/json")
+		if data != nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "*/*")
+		}
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
 			return nil, err
 		}
-
-		if resp.StatusCode >= 400 {
-			_ = resp.Body.Close()
-			return nil, fmt.Errorf("search voices failed: %s", resp.Status)
+		if resp.StatusCode == http.StatusOK {
+			return resp, nil
 		}
-
-		var body listVoicesV2Response
-		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-			_ = resp.Body.Close()
-			return nil, err
+		failure := c.responseError(resp)
+		// Only retry a billed request after an explicit pre-generation rejection.
+		transient := resp.StatusCode == http.StatusTooManyRequests && failure.Code != "quota_exceeded"
+		if method == http.MethodGet && (resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504) {
+			transient = true
 		}
-		_ = resp.Body.Close()
-		voices = append(voices, body.Voices...)
-		if limit > 0 && len(voices) >= limit {
-			return voices[:limit], nil
+		delay := retryDelay(resp.Header.Get("Retry-After"), attempt)
+		if !transient || attempt >= 2 || delay > 10*time.Second {
+			return nil, failure
 		}
-		if !body.HasMore || body.NextPageToken == nil || *body.NextPageToken == "" {
-			return voices, nil
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
 		}
-		nextPageToken = body.NextPageToken
 	}
 }
 
-// GetVoice fetches metadata for a specific voice.
-func (c *Client) GetVoice(ctx context.Context, voiceID string) (Voice, error) {
-	u, err := url.Parse(c.baseURL)
-	if err != nil {
-		return Voice{}, err
+func retryDelay(value string, attempt int) time.Duration {
+	if sec, err := strconv.ParseUint(value, 10, 32); err == nil {
+		return time.Duration(sec) * time.Second
 	}
-	u.Path = path.Join(u.Path, "/v1/voices", voiceID)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return Voice{}, err
+	if when, err := http.ParseTime(value); err == nil {
+		return time.Until(when)
 	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("xi-api-key", c.apiKey)
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return Voice{}, err
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode >= 400 {
-		return Voice{}, fmt.Errorf("get voice failed: %s", resp.Status)
-	}
-
-	var voice Voice
-	if err := json.NewDecoder(resp.Body).Decode(&voice); err != nil {
-		return Voice{}, err
-	}
-	return voice, nil
+	return (250 * time.Millisecond) << attempt
 }
 
-// TTSRequest configures a text-to-speech request payload.
-type TTSRequest struct {
-	Text                   string         `json:"text"`
-	ModelID                string         `json:"model_id,omitempty"`
-	VoiceSettings          *VoiceSettings `json:"voice_settings,omitempty"`
-	OutputFormat           string         `json:"output_format,omitempty"`
-	Seed                   *uint32        `json:"seed,omitempty"`
-	ApplyTextNormalization string         `json:"apply_text_normalization,omitempty"`
-	LanguageCode           string         `json:"language_code,omitempty"`
+// Metrics selects non-secret generation and throttling headers for diagnostics.
+func Metrics(h http.Header) string {
+	var fields []string
+	for _, key := range []string{"request-id", "x-trace-id", "character-cost", "current-concurrent-requests", "maximum-concurrent-requests", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "ratelimit-limit", "ratelimit-remaining", "ratelimit-reset"} {
+		if value := h.Get(key); value != "" {
+			fields = append(fields, key+"="+value)
+		}
+	}
+	return strings.Join(fields, " ")
 }
 
-// VoiceSettings tunes synthesis parameters for a request.
-type VoiceSettings struct {
-	Stability       *float64 `json:"stability,omitempty"`
-	SimilarityBoost *float64 `json:"similarity_boost,omitempty"`
-	Style           *float64 `json:"style,omitempty"`
-	UseSpeakerBoost *bool    `json:"use_speaker_boost,omitempty"`
-	Speed           *float64 `json:"speed,omitempty"`
+func (c *Client) redact(s string) string {
+	if c.apiKey != "" {
+		s = strings.ReplaceAll(s, c.apiKey, "[redacted]")
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
 
-// StreamTTS requests streaming audio for text-to-speech.
-func (c *Client) StreamTTS(ctx context.Context, voiceID string, payload TTSRequest, latency int) (io.ReadCloser, error) {
-	u, err := url.Parse(c.baseURL)
-	if err != nil {
-		return nil, err
-	}
-	u.Path = path.Join(u.Path, "/v1/text-to-speech", voiceID, "stream")
-	q := u.Query()
-	if latency > 0 {
-		q.Set("optimize_streaming_latency", fmt.Sprint(latency))
-	}
-	if payload.OutputFormat != "" {
-		q.Set("output_format", payload.OutputFormat)
-		payload.OutputFormat = "" // don't send in body
-	}
-	u.RawQuery = q.Encode()
-
-	bodyBytes, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "*/*")
-	req.Header.Set("xi-api-key", c.apiKey)
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		defer func() {
-			_ = resp.Body.Close()
-		}()
-		b, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("stream TTS failed: %s: %s", resp.Status, string(b))
-	}
-	return resp.Body, nil
+// APIError carries machine-readable status separately from its redacted message.
+type APIError struct {
+	Status  int
+	Code    string
+	message string
 }
 
-// ConvertTTS downloads the full audio before returning.
-func (c *Client) ConvertTTS(ctx context.Context, voiceID string, payload TTSRequest) ([]byte, error) {
-	u, err := url.Parse(c.baseURL)
-	if err != nil {
-		return nil, err
-	}
-	u.Path = path.Join(u.Path, "/v1/text-to-speech", voiceID)
-	q := u.Query()
-	if payload.OutputFormat != "" {
-		q.Set("output_format", payload.OutputFormat)
-		payload.OutputFormat = ""
-	}
-	u.RawQuery = q.Encode()
+func (e *APIError) Error() string { return e.message }
 
-	bodyBytes, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
+func (c *Client) responseError(resp *http.Response) *APIError {
+	defer func() { _ = resp.Body.Close() }()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	var body struct{ Detail json.RawMessage }
+	var d struct {
+		Type, Code, Status, Message, Param string
+		RequestID                          string `json:"request_id"`
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, err
+	var validation []struct {
+		Loc       []any
+		Msg, Type string
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "*/*")
-	req.Header.Set("xi-api-key", c.apiKey)
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
+	message := ""
+	if json.Unmarshal(data, &body) == nil {
+		switch {
+		case json.Unmarshal(body.Detail, &d) == nil:
+			if d.Code == "" {
+				d.Code = d.Status
+			}
+			message = strings.Join([]string{d.Type, d.Code, d.Param, d.Message}, " ")
+			if d.RequestID != "" && resp.Header.Get("request-id") == "" {
+				message += " request-id=" + d.RequestID
+			}
+		case json.Unmarshal(body.Detail, &validation) == nil:
+			for _, v := range validation {
+				message += fmt.Sprintf(" %v %s %s", v.Loc, v.Type, v.Msg)
+			}
+		default:
+			_ = json.Unmarshal(body.Detail, &message)
+		}
 	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode >= 400 {
-		b, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("convert TTS failed: %s: %s", resp.Status, string(b))
-	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	return data, nil
+	return &APIError{Status: resp.StatusCode, Code: c.redact(d.Code), message: c.redact(fmt.Sprintf("ElevenLabs %s %s %s", resp.Status, message, Metrics(resp.Header)))}
 }

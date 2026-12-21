@@ -20,7 +20,7 @@ func TestNewClientDefaultsBase(t *testing.T) {
 
 func TestListVoices(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/voices" {
+		if r.URL.Path != "/v2/voices" {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -115,7 +115,7 @@ func TestStreamTTS(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClient("key", srv.URL)
-	rc, err := c.StreamTTS(context.Background(), "voice123", TTSRequest{Text: "hi"}, 0)
+	rc, err := c.StreamTTS(context.Background(), "voice123", TTSRequest{Text: "hi"})
 	if err != nil {
 		t.Fatalf("StreamTTS error: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestStreamTTS_PayloadFields(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClient("key", srv.URL)
-	_, err := c.StreamTTS(context.Background(), "voice123", TTSRequest{
+	body, err := c.StreamTTS(context.Background(), "voice123", TTSRequest{
 		Text:                   "hi",
 		ModelID:                "eleven_multilingual_v2",
 		OutputFormat:           "mp3_44100_128",
@@ -196,10 +196,11 @@ func TestStreamTTS_PayloadFields(t *testing.T) {
 			UseSpeakerBoost: &speakerBoost,
 			Speed:           &speed,
 		},
-	}, 0)
+	})
 	if err != nil {
-		t.Fatalf("StreamTTS error: %v", err)
+		t.Fatal(err)
 	}
+	_ = body.Close()
 }
 
 func TestStreamTTS_Error(t *testing.T) {
@@ -209,7 +210,7 @@ func TestStreamTTS_Error(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClient("key", srv.URL)
-	_, err := c.StreamTTS(context.Background(), "voice123", TTSRequest{Text: "hi"}, 0)
+	_, err := c.StreamTTS(context.Background(), "voice123", TTSRequest{Text: "hi"})
 	if err == nil || !strings.Contains(err.Error(), "400") {
 		t.Fatalf("expected 400 error, got %v", err)
 	}

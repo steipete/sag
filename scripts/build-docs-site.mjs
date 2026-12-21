@@ -13,13 +13,13 @@ const cname = readCname();
 const siteBase = cname ? `https://${cname}` : "";
 
 const productName = "sag";
-const productTagline = "ElevenLabs speech, mac-style ease";
+const productTagline = "Text to speech from the command line";
 const productDescription =
-  "sag is a Go CLI that turns text into ElevenLabs speech the way macOS `say` does. Stream to speakers, save to files, swap voices, choose models — one binary, terminal-first.";
+  "Speak text or save audio with ElevenLabs, 60db or a local Kokoro runtime.";
 const brewInstall = "brew install steipete/tap/sag";
 
 const sections = [
-  ["Start", ["index.md", "install.md", "quickstart.md", "configuration.md"]],
+  ["Start", ["index.md", "install.md", "quickstart.md", "configuration.md", "providers.md"]],
   ["Speak", ["speak.md", "voices.md", "prompting.md", "models.md"]],
   ["Output", ["streaming.md", "formats.md", "timeouts.md"]],
   ["Use", ["agents.md", "say-compatibility.md"]],
@@ -364,9 +364,9 @@ function homeHero(page) {
   const quickstartRel = pageMap.get("quickstart.md")?.outRel
     ? hrefToOutRel(pageMap.get("quickstart.md").outRel, page.outRel)
     : "quickstart.html";
-  const features = ["macOS say-style", "Streaming", "Voice search", "v3 + v2 models", "MP3 / WAV / Opus", "afplay + oto"];
+  const features = ["macOS say-style", "Streaming", "Voice search", "Model catalog", "MP3 / WAV / Opus", "afplay + oto"];
   return `<header class="home-hero">
-        <p class="eyebrow">ElevenLabs · One CLI</p>
+        <p class="eyebrow">ElevenLabs · 60db · Kokoro</p>
         <h1>${escapeHtml(productTagline)}</h1>
         <p class="lede">${escapeHtml(description)}</p>
         <div class="home-cta">
@@ -449,7 +449,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
       <div class="sidebar-head">
         <a class="brand" href="${hrefToOutRel("index.html", page.outRel)}" aria-label="${productName} docs home">
           <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-          <span><strong>${escapeHtml(productName)}</strong><small>ElevenLabs CLI docs</small></span>
+          <span><strong>${escapeHtml(productName)}</strong><small>CLI documentation</small></span>
         </a>
         ${themeToggleHtml()}
       </div>

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,20 +13,22 @@ import (
 	"time"
 
 	"github.com/steipete/sag/internal/audio"
-	"github.com/steipete/sag/internal/elevenlabs"
 	"github.com/steipete/sag/internal/localtts"
 	"github.com/steipete/sag/internal/sixtydb"
 	"github.com/steipete/sag/internal/tts"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 type speakOptions struct {
+	elevenOptions
 	voiceID     string
 	modelID     string
 	outputPath  string
 	outputFmt   string
 	stream      bool
+	stageOutput bool
 	play        bool
 	latencyTier int
 	speed       float64
@@ -58,14 +61,13 @@ func init() {
 		speed:     1.0,
 	}
 
+	elFlags := pflag.NewFlagSet("elevenlabs", pflag.ContinueOnError)
+	opts.flags(elFlags)
 	cmd := &cobra.Command{
 		Use:   "speak [text]",
 		Short: "Speak the provided text using the selected TTS provider (default: stream to speakers)",
 		Long:  "If no text argument is provided, the command reads from stdin.\n\nTip: run `sag prompting` for model-specific prompting tips and recommended flag combinations.",
 		Args:  cobra.ArbitraryArgs,
-		PreRunE: func(_ *cobra.Command, _ []string) error {
-			return ensureProviderConfigured()
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := applyRateAndSpeed(&opts); err != nil {
 				return err
@@ -104,9 +106,44 @@ func init() {
 			}
 			opts.voiceID = voiceID
 
-			text, err := resolveText(args, opts.inputFile)
-			if err != nil {
-				return err
+			if provider.name != providerElevenLabs {
+				var unsupported []string
+				elFlags.VisitAll(func(flag *pflag.Flag) {
+					if cmd.Flags().Changed(flag.Name) {
+						unsupported = append(unsupported, "--"+flag.Name)
+					}
+				})
+				if len(unsupported) > 0 {
+					return fmt.Errorf("%s does not support %s", provider.name, strings.Join(unsupported, ", "))
+				}
+			}
+			var text string
+			var input io.Reader
+			if opts.websocket && (opts.inputFile != "" || len(args) == 0) {
+				file := os.Stdin
+				if opts.inputFile != "" && opts.inputFile != "-" {
+					file, err = os.Open(opts.inputFile)
+					if err != nil {
+						return err
+					}
+					defer func() { _ = file.Close() }()
+				}
+				if dst, statErr := os.Stat(opts.outputPath); statErr == nil && dst.Mode().IsRegular() {
+					src, statErr := file.Stat()
+					if statErr != nil {
+						return statErr
+					}
+					if os.SameFile(src, dst) {
+						return errors.New("use different paths for streaming input and output")
+					}
+				}
+				input = file
+			} else {
+				text, err = resolveText(args, opts.inputFile)
+				if err != nil {
+					return err
+				}
+				input = strings.NewReader(text)
 			}
 
 			// If user provided output path with a known extension, infer a compatible format
@@ -141,16 +178,7 @@ func init() {
 			)
 			switch provider.name {
 			case providerElevenLabs:
-				payload, err := buildElevenLabsTTSRequest(cmd, opts, text)
-				if err != nil {
-					return err
-				}
-				streamFunc = func(ctx context.Context) (io.ReadCloser, error) {
-					return provider.elevenlabs.StreamTTS(ctx, opts.voiceID, payload, opts.latencyTier)
-				}
-				convertFunc = func(ctx context.Context) ([]byte, error) {
-					return provider.elevenlabs.ConvertTTS(ctx, opts.voiceID, payload)
-				}
+				return runElevenLabs(ctx, cmd, provider.elevenlabs, opts, text, input)
 			case providerSixtyDB:
 				payload, err := buildSixtyDBTTSRequest(cmd, opts, text)
 				if err != nil {
@@ -189,28 +217,24 @@ func init() {
 				}
 			}
 			if opts.metrics {
-				if provider.name == providerElevenLabs {
-					fmt.Fprintf(os.Stderr, "metrics: chars=%d bytes=%d provider=%s model=%s voice=%s stream=%t latencyTier=%d dur=%s\n",
-						len([]rune(text)), bytes, provider.name, opts.modelID, opts.voiceID, opts.stream, opts.latencyTier, time.Since(start).Truncate(time.Millisecond))
-				} else {
-					fmt.Fprintf(os.Stderr, "metrics: chars=%d bytes=%d provider=%s voice=%s stream=%t dur=%s\n",
-						len([]rune(text)), bytes, provider.name, opts.voiceID, opts.stream, time.Since(start).Truncate(time.Millisecond))
-				}
+				fmt.Fprintf(os.Stderr, "metrics: chars=%d bytes=%d provider=%s voice=%s stream=%t dur=%s\n",
+					len([]rune(text)), bytes, provider.name, opts.voiceID, opts.stream, time.Since(start).Truncate(time.Millisecond))
 			}
 			return nil
 		},
 	}
 
+	cmd.Flags().AddFlagSet(elFlags)
 	cmd.Flags().StringVar(&opts.voiceID, "voice-id", "", "Voice ID to use (ELEVENLABS_VOICE_ID)")
 	cmd.Flags().StringVarP(&opts.voiceID, "voice", "v", "", "Alias for --voice-id; accepts name or ID; use '?' to list voices")
-	cmd.Flags().StringVar(&opts.modelID, "model-id", opts.modelID, "Model ID (default: eleven_v3). Common: eleven_multilingual_v2 (stable), eleven_flash_v2_5 (fast/cheap), eleven_turbo_v2_5 (balanced).")
+	cmd.Flags().StringVar(&opts.modelID, "model-id", opts.modelID, "Speech model ID (see sag models)")
 	cmd.Flags().StringVarP(&opts.outputPath, "output", "o", "", "Write audio to file (disables playback unless --play is also set)")
 	cmd.Flags().StringVar(&opts.outputFmt, "format", opts.outputFmt, "Output format (e.g. mp3_44100_128)")
 	cmd.Flags().BoolVar(&opts.stream, "stream", opts.stream, "Stream audio while generating")
 	cmd.Flags().Bool("no-stream", false, "Disable streaming and wait for the full audio response")
 	cmd.Flags().BoolVar(&opts.play, "play", opts.play, "Play audio through speakers")
 	cmd.Flags().Bool("no-play", false, "Disable speaker playback")
-	cmd.Flags().IntVar(&opts.latencyTier, "latency-tier", 0, "Streaming latency tier (0=default,1-4 lower latency may cost more)")
+	cmd.Flags().IntVar(&opts.latencyTier, "latency-tier", 0, "Deprecated, ignored by sag (use a low-latency model)")
 	cmd.Flags().Float64Var(&opts.speed, "speed", opts.speed, "Speech speed multiplier (e.g. 1.1 faster, 0.9 slower)")
 	cmd.Flags().IntVarP(&opts.rateWPM, "rate", "r", 0, "macOS say-style words-per-minute; overrides --speed when set (default 175 wpm)")
 	cmd.Flags().Float64Var(&opts.stability, "stability", 0, "Voice stability (0..1; higher = more consistent, less expressive)")
@@ -221,7 +245,7 @@ func init() {
 	cmd.Flags().BoolVar(&opts.noSpeakerBoost, "no-speaker-boost", false, "Disable speaker boost")
 	cmd.Flags().Uint64Var(&opts.seed, "seed", 0, "Best-effort deterministic seed (0..4294967295; helps repeatability across runs)")
 	cmd.Flags().StringVar(&opts.normalize, "normalize", "", "Text normalization: auto|on|off (numbers/units/URLs; when set)")
-	cmd.Flags().StringVar(&opts.lang, "lang", "", "Language code (2-letter ISO 639-1; influences normalization; when set)")
+	cmd.Flags().StringVar(&opts.lang, "lang", "", "Language code from sag models (e.g. en, fil)")
 	cmd.Flags().BoolVar(&opts.metrics, "metrics", false, "Print request metrics to stderr (chars, bytes, duration, etc.)")
 	cmd.Flags().DurationVar(&opts.timeout, "timeout", 0, "Maximum time for TTS generation (0 disables sag's internal timeout; SAG_TIMEOUT)")
 	cmd.Flags().StringVar(&opts.player, "player", "auto", "Audio backend: auto (afplay on macOS, oto elsewhere), afplay, oto (SAG_PLAYER)")
@@ -264,13 +288,18 @@ func applyCompatibilityFlags(cmd *cobra.Command, opts *speakOptions) error {
 	return nil
 }
 
-func playbackFunc(choice string) (func(context.Context, io.Reader) error, error) {
+func playerChoice(choice string) string {
 	choice = strings.ToLower(strings.TrimSpace(choice))
 	if choice == "" || choice == "auto" {
 		if env := strings.TrimSpace(os.Getenv("SAG_PLAYER")); env != "" {
 			choice = strings.ToLower(env)
 		}
 	}
+	return choice
+}
+
+func playbackFunc(choice string) (func(context.Context, io.Reader) error, error) {
+	choice = playerChoice(choice)
 	switch choice {
 	case "", "auto":
 		return playToSpeakers, nil
@@ -324,101 +353,6 @@ func applyRateAndSpeed(opts *speakOptions) error {
 		return errors.New("speed must be between 0.5 and 2.0 (e.g. 1.1 for 10% faster)")
 	}
 	return nil
-}
-
-func buildElevenLabsTTSRequest(cmd *cobra.Command, opts speakOptions, text string) (elevenlabs.TTSRequest, error) {
-	flags := cmd.Flags()
-
-	var stabilityPtr *float64
-	if flags.Changed("stability") {
-		if opts.stability < 0 || opts.stability > 1 {
-			return elevenlabs.TTSRequest{}, errors.New("stability must be between 0 and 1")
-		}
-		// The discrete 0/0.5/1 constraint is specific to ElevenLabs eleven_v3.
-		if opts.modelID == "eleven_v3" && !floatEqualsOneOf(opts.stability, []float64{0, 0.5, 1}) {
-			return elevenlabs.TTSRequest{}, errors.New("for eleven_v3, stability must be one of 0.0, 0.5, 1.0 (Creative/Natural/Robust)")
-		}
-		stabilityPtr = &opts.stability
-	}
-
-	var similarityPtr *float64
-	if flags.Changed("similarity") || flags.Changed("similarity-boost") {
-		if opts.similarity < 0 || opts.similarity > 1 {
-			return elevenlabs.TTSRequest{}, errors.New("similarity must be between 0 and 1")
-		}
-		similarityPtr = &opts.similarity
-	}
-
-	var stylePtr *float64
-	if flags.Changed("style") {
-		if opts.style < 0 || opts.style > 1 {
-			return elevenlabs.TTSRequest{}, errors.New("style must be between 0 and 1")
-		}
-		stylePtr = &opts.style
-	}
-
-	if flags.Changed("speaker-boost") && flags.Changed("no-speaker-boost") {
-		return elevenlabs.TTSRequest{}, errors.New("choose only one of --speaker-boost or --no-speaker-boost")
-	}
-	var speakerBoostPtr *bool
-	if flags.Changed("speaker-boost") {
-		v := true
-		speakerBoostPtr = &v
-	} else if flags.Changed("no-speaker-boost") {
-		v := false
-		speakerBoostPtr = &v
-	}
-
-	var seedPtr *uint32
-	if flags.Changed("seed") {
-		if opts.seed > 4294967295 {
-			return elevenlabs.TTSRequest{}, errors.New("seed must be between 0 and 4294967295")
-		}
-		v := uint32(opts.seed)
-		seedPtr = &v
-	}
-
-	normalize := strings.ToLower(strings.TrimSpace(opts.normalize))
-	if flags.Changed("normalize") {
-		switch normalize {
-		case "auto", "on", "off":
-		default:
-			return elevenlabs.TTSRequest{}, errors.New("normalize must be one of: auto, on, off")
-		}
-	} else {
-		normalize = ""
-	}
-
-	lang := strings.ToLower(strings.TrimSpace(opts.lang))
-	if flags.Changed("lang") {
-		if len(lang) != 2 {
-			return elevenlabs.TTSRequest{}, errors.New("lang must be a 2-letter ISO 639-1 code (e.g. en, de, fr)")
-		}
-		for _, r := range lang {
-			if r < 'a' || r > 'z' {
-				return elevenlabs.TTSRequest{}, errors.New("lang must be a 2-letter ISO 639-1 code (e.g. en, de, fr)")
-			}
-		}
-	} else {
-		lang = ""
-	}
-
-	speed := opts.speed
-	return elevenlabs.TTSRequest{
-		Text:                   text,
-		ModelID:                opts.modelID,
-		OutputFormat:           opts.outputFmt,
-		Seed:                   seedPtr,
-		ApplyTextNormalization: normalize,
-		LanguageCode:           lang,
-		VoiceSettings: &elevenlabs.VoiceSettings{
-			Speed:           &speed,
-			Stability:       stabilityPtr,
-			SimilarityBoost: similarityPtr,
-			Style:           stylePtr,
-			UseSpeakerBoost: speakerBoostPtr,
-		},
-	}, nil
 }
 
 func prepareSixtyDBOptions(cmd *cobra.Command, opts *speakOptions) error {
@@ -482,20 +416,6 @@ func buildSixtyDBTTSRequest(cmd *cobra.Command, opts speakOptions, text string) 
 	return req, nil
 }
 
-func floatEqualsOneOf(v float64, allowed []float64) bool {
-	const eps = 1e-9
-	for _, a := range allowed {
-		d := v - a
-		if d < 0 {
-			d = -d
-		}
-		if d <= eps {
-			return true
-		}
-	}
-	return false
-}
-
 func resolveText(args []string, inputFile string) (string, error) {
 	if inputFile != "" {
 		if inputFile == "-" {
@@ -541,40 +461,45 @@ func isStdinTTY() bool {
 	return (stat.Mode() & os.ModeCharDevice) != 0
 }
 
-func streamAndPlay(ctx context.Context, opts speakOptions, stream func(context.Context) (io.ReadCloser, error)) (int64, error) {
+func streamAndPlay(ctx context.Context, opts speakOptions, stream func(context.Context) (io.ReadCloser, error)) (count int64, err error) {
 	if !opts.play && opts.outputPath == "" {
 		return 0, errors.New("nothing to do: enable --play or provide --output")
 	}
 
+	var player func(context.Context, io.Reader) error
+	if opts.play {
+		player, err = playbackFunc(opts.player)
+		if err != nil {
+			return 0, err
+		}
+	}
+	writers := make([]io.Writer, 0, 2)
+	staged := opts.websocket || opts.stageOutput
+	if staged && opts.outputPath != "" {
+		file, openErr := stageAudioOutput(opts.outputPath)
+		if openErr != nil {
+			return 0, openErr
+		}
+		defer func() { err = file.finish(err) }()
+		writers = append(writers, file)
+	}
 	resp, err := stream(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer func() {
-		_ = resp.Close()
-	}()
-
-	writers := make([]io.Writer, 0, 2)
-	var file io.WriteCloser
-	if opts.outputPath != "" {
-		if err := os.MkdirAll(filepath.Dir(opts.outputPath), 0o755); err != nil {
+	defer func() { _ = resp.Close() }()
+	if !staged && opts.outputPath != "" {
+		if err := os.MkdirAll(filepath.Dir(opts.outputPath), 0755); err != nil {
 			return 0, err
 		}
-		file, err = os.Create(opts.outputPath)
-		if err != nil {
-			return 0, err
+		file, openErr := os.Create(opts.outputPath)
+		if openErr != nil {
+			return 0, openErr
 		}
-		defer func() {
-			_ = file.Close()
-		}()
+		defer func() { err = errors.Join(err, file.Close()) }()
 		writers = append(writers, file)
 	}
-
 	if opts.play {
-		player, err := playbackFunc(opts.player)
-		if err != nil {
-			return 0, err
-		}
 		pr, pw := io.Pipe()
 		writers = append(writers, pw)
 		mw := io.MultiWriter(writers...)
@@ -603,9 +528,7 @@ func streamAndPlay(ctx context.Context, opts speakOptions, stream func(context.C
 		return copyNVal, nil
 	}
 
-	mw := io.MultiWriter(writers...)
-	n, err := io.Copy(mw, resp)
-	return n, err
+	return io.Copy(writers[0], resp)
 }
 
 func convertAndPlay(ctx context.Context, opts speakOptions, convert func(context.Context) ([]byte, error)) (int64, error) {
@@ -633,12 +556,7 @@ func convertAndPlay(ctx context.Context, opts speakOptions, convert func(context
 		if err != nil {
 			return n, err
 		}
-		pr, pw := io.Pipe()
-		go func() {
-			_, _ = pw.Write(data)
-			_ = pw.Close()
-		}()
-		return n, player(ctx, pr)
+		return n, player(ctx, bytes.NewReader(data))
 	}
 	return n, nil
 }
@@ -750,7 +668,7 @@ func inferFormatFromExt(path string) string {
 	case ".mp3":
 		return "mp3_44100_128"
 	case ".wav", ".wave":
-		return "pcm_44100"
+		return "wav_44100"
 	case ".ogg", ".opus":
 		return "opus_48000_64"
 	default:

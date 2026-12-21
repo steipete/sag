@@ -22,7 +22,7 @@ var (
 		Use:     "sag",
 		Short:   "🗣️ TTS speech, mac-style ease",
 		Long:    "Command-line TTS with macOS-style playback and voice flags. Call it like macOS 'say': if you skip the subcommand, text args are passed to 'speak' (e.g. `sag \"Hello\"`).\n\nTip: run `sag prompting` for ElevenLabs prompting tips. Provider selection is automatic: configure exactly one of ElevenLabs or 60db, or select --provider local for a separately managed loopback runtime.",
-		Example: "  sag \"Hi Peter\"\n  echo 'piped input' | sag\n  sag speak -v Roger --rate 200 \"Faster speech\"\n  sag prompting",
+		Example: "  sag \"Hi Peter\"\n  echo 'piped input' | sag\n  sag speak --model-id eleven_multilingual_v2 --rate 200 \"Faster speech\"\n  sag prompting",
 		Version: "0.5.0",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if versionFlag {

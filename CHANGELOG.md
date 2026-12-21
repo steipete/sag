@@ -2,7 +2,17 @@
 
 ## 0.5.1 - Unreleased
 
+### Added
+- Discover current ElevenLabs speech models, limits, languages, shared voices, voice details, pronunciation dictionaries, speech effects and subscription usage.
+- Stream input lines over WebSocket, replace the output file only after a successful socket run, save character timing with HTTP or WebSocket audio, and pass neighboring text, request IDs, dictionary versions, retention and professional clone options.
+- Show generation IDs, character cost, concurrency and rate-limit metadata when available. Report structured API errors and retry throttled HTTP requests with bounded backoff.
+
+### Changed
+- Respect stored ElevenLabs voice settings and current model capabilities, including v4 controls, 0.7–1.2 speed where supported and three-letter language IDs. Reject ineffectual v3 rate, speed and similarity controls before synthesis. Warn and omit unsupported Multilingual v2 language hints. Keep the deprecated `--latency-tier` flag as a no-op.
+
 ### Fixed
+- Save real WAV files for ElevenLabs `.wav` and `.wave` output, preserve 48 kHz PCM streaming, and reject raw speaker playback and Opus on unsupported players before spending credits.
+- Page through the v2 workspace voice catalog, apply filters before limiting results and surface search errors instead of falling back to the legacy list.
 - Build and test with Go 1.27.5 for patched HTTP and JSON standard-library vulnerabilities while retaining the Go 1.25 source minimum.
 
 ## 0.5.0 - 2026-12-09

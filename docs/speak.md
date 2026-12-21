@@ -1,136 +1,50 @@
----
-title: Speaking text
-description: "How sag turns a string into audio: the speak command, default routing, voice selection, and every flag in one place."
----
-
 # Speaking text
 
-`sag speak` is the workhorse subcommand. Most of the time you won’t type it because `sag` auto-routes plain text to `speak` (the same shortcut macOS `say` makes when you skip its subcommand).
+`sag speak [flags] [text]` reads a file with `-f, --input-file`, otherwise joins arguments with spaces, otherwise reads piped stdin. `-f -` selects stdin explicitly. Use `sag speak` when the first word could be a subcommand. See [configuration](configuration.md) for global flags.
 
-## Default routing
+## Voice and output
 
-These four invocations are equivalent:
-
-```bash
-sag "Hello"
-sag speak "Hello"
-echo "Hello" | sag
-echo "Hello" | sag speak
-```
-
-Routing rules, applied in `cmd/root.go`:
-
-- If `argv[1]` is a known subcommand (`speak`, `voices`, `prompting`, `help`, `completion`) or a top-level flag, sag runs it directly.
-- If `argv[1]` is `--`, sag drops it (npm/pnpm pass-through) and re-runs the dispatch.
-- Otherwise, `speak` is injected so flag parsing stays consistent.
-- With **no args** but piped stdin, sag also treats it as `speak`.
-
-## Text input precedence
-
-1. `--input-file <path>` (use `-` for stdin) — matches `say -f`.
-2. Positional arguments joined with spaces.
-3. Stdin, if it isn’t a TTY.
-
-If none of those produce text, `sag` exits with an error rather than calling the API with an empty body.
-
-```bash
-sag -f script.txt
-sag -f - < script.txt
-echo "From a pipe" | sag
-sag "Inline string spanning multiple words"
-```
-
-## Voice resolution
-
-`-v/--voice` accepts a name **or** an ID. `--voice-id` forces the value to be treated as an ID even if it looks like a name. Resolution order:
-
-1. Flag value (`-v` or `--voice-id`).
-2. `ELEVENLABS_VOICE_ID` env.
-3. `SAG_VOICE_ID` env.
-4. First voice from `/v1/voices` (warning printed to stderr).
-
-Pass `?` to print the voice table and exit:
-
-```bash
-sag -v ?
-```
-
-Name lookup is case-insensitive, with exact matches preferred over substring matches. If multiple voices share a name, sag picks the first hit deterministically and logs the choice.
-
-## Streaming vs. non-streaming
-
-Streaming is the default. Audio plays as bytes arrive over `POST /v1/text-to-speech/{voice}/stream`. With `--no-stream`, `sag` falls back to `POST /v1/text-to-speech/{voice}`, which returns the entire payload before playback starts (useful for tests or when a downstream tool needs the full file before any byte hits the speakers).
-
-Those routes and streaming controls apply to ElevenLabs. With 60db, sag uses `/tts-synthesize`, buffers and validates the live NDJSON response, wraps its PCM as WAV, and then plays or saves it. The default stream mode is disabled automatically; explicit `--stream` is rejected.
-
-```bash
-sag --stream "Default."
-sag --no-stream -o file.mp3 "Wait, then save."
-sag --latency-tier 3 "First-byte time matters more than fidelity."
-```
-
-See [Streaming & playback](streaming.md) for the trade-offs.
-
-## Speed and rate
-
-| Flag | Range | Default | Notes |
-| --- | --- | --- | --- |
-| `--speed` | 0.5–2.0 | 1.0 | Direct ElevenLabs multiplier. |
-| `-r/--rate` | words-per-minute | 175 (`say` default) | Mapped to `--speed` as `wpm/175`. |
-
-`-r` overrides `--speed` when both are set. The mapped speed must still fall within 0.5–2.0; rates that produce values outside the range error out clearly.
-
-## Voice control sliders
-
-| Flag | Range | Behaviour |
-| --- | --- | --- |
-| `--stability` | 0/0.5/1 on v3; 0..1 on v2/v2.5 | Higher = more consistent, less expressive. v3 enforces the three presets (Creative/Natural/Robust). |
-| `--similarity` (alias `--similarity-boost`) | 0..1 | Higher = closer to the reference voice; can sound stiff at the top end. |
-| `--style` | 0..1 | More “styled” delivery; voice/model dependent. |
-| `--speaker-boost` / `--no-speaker-boost` | toggle | Clarity boost; supported only on some models. |
-
-Sliders are only sent when explicitly set (`flag.Changed`). That keeps server-side defaults intact when you don’t care.
-
-## Request controls
-
-| Flag | Behaviour |
+| Flag | Behavior |
 | --- | --- |
-| `--seed 0..4294967295` | Best-effort reproducibility across runs. |
-| `--normalize auto\|on\|off` | Numbers/units/URLs normalization. v2.5 Turbo/Flash sometimes reject `on`; use `auto`. |
-| `--lang` | 2-letter ISO 639-1 hint (`en`, `de`, `fr`, …). |
-| `--metrics` | Print `chars=… bytes=… model=… voice=… stream=… latencyTier=… dur=…` to stderr after each call. |
+| `-v, --voice` | Name or ID. Quote `'?'` to list voices. |
+| `--voice-id` | Explicit ID, skipping name lookup |
+| `--model-id` | ElevenLabs defaults to `eleven_v3` for HTTP or `eleven_flash_v2_5` for WebSocket. Local defaults to `kokoro`. |
+| `-o, --output` | Save audio and disable playback unless `--play` is given |
+| `--format` | Override [extension inference](formats.md) |
+| `--play`, `--no-play` | Enable or disable speakers. With playback disabled, supply an output file. |
+| `--player` | `auto`, `afplay` or `oto` |
+| `--stream`, `--no-stream` | HTTP streaming or buffered conversion subject to [provider](providers.md) and format restrictions |
+| `--timeout` | Generation deadline such as `45s`, `2m` or `0` |
+| `--metrics` | Write character count, bytes, duration and available request metadata to stderr |
 
-## Output
+## Delivery
 
-`-o/--output <path>` writes generated audio to disk. The format is inferred from the extension:
+`--speed` takes a multiplier. Positive `-r, --rate` overrides speed with words per minute divided by 175. ElevenLabs accepts 0.7–1.2 (123–210 wpm) where speed is supported. The default `eleven_v3` and both v4 models have no speed control. Select `--model-id eleven_multilingual_v2` for rate or speed. The other providers accept 0.5–2.0.
 
-| Extension | Format string |
+`--stability` and `--similarity` (alias `--similarity-boost`) use 0–1. For `eleven_v3` use stability 0, 0.5 or 1 and omit similarity. `--style` takes 0–1. `--speaker-boost` and `--no-speaker-boost` explicitly select a boolean. See [models](models.md) for supported settings. Unset ElevenLabs sliders retain server defaults.
+
+## ElevenLabs requests
+
+| Flag | Behavior |
 | --- | --- |
-| `.mp3` | `mp3_44100_128` |
-| `.wav` / `.wave` | `pcm_44100` |
-| `.ogg` / `.opus` | `opus_48000_64` |
+| `--lang` | Two- or three-letter language ID listed by `sag models`. Multilingual v2 detects language automatically, so sag warns and omits the hint. |
+| `--normalize` | `auto`, `on` or `off` for text normalization. Availability depends on the model and plan. |
+| `--seed` | Integer 0–4294967295 for best-effort repeatability |
+| `--timestamps` | New JSONL output path for [alignment](streaming.md) |
+| `--previous-text`, `--next-text` | Neighboring text for continuity |
+| `--previous-request-id`, `--next-request-id` | Repeat each up to three times with IDs from `--metrics`. Use text or IDs on each side. Use the same model for related clips. Request IDs are unavailable with `eleven_v3` and zero retention. |
+| `--dictionary` | Repeat up to three times in priority order. Use `ID:VERSION` from `sag dictionaries`. HTTP also accepts `ID` for the latest version. |
+| `--no-logging` | Request enterprise zero retention. Local output files and metrics remain your responsibility. |
+| `--use-pvc-as-ivc` | Request the instant variant of a professional voice |
+| `--clone-strength` | 0–1 for a professional clone fine-tuned for the selected v4 model |
+| `--latency-tier` | Deprecated. Values 0–4 are accepted and ignored. Choose a low-latency model instead. |
 
-Override with `--format mp3_22050_32` (or any string ElevenLabs accepts). When `-o` is set, speaker playback is disabled by default — pass `--play` to keep both, or `--no-play` to be explicit.
-
-60db output is 48 kHz mono WAV only, so use `.wav` or `--format wav`.
-
-## Putting it together
-
-```bash
-# Voice-acted v3 with a save to disk and metrics on stderr.
-sag speak \
-  -v Roger \
-  --model-id eleven_v3 \
-  --stability 0.5 --style 0.4 \
-  --metrics \
-  -o scene.mp3 \
-  "[whispers] Don’t move. [short pause] Something’s in the hallway."
+```sh
+sag --model-id eleven_multilingual_v2 --previous-text "Ready?" --next-text "Done." --speed 1.1 --style 0.1 --speaker-boost --seed 42 --normalize auto --metrics -o middle.mp3 "Go."
 ```
 
-## Related pages
+## Speech effects
 
-- [Voices](voices.md) — finding and previewing voices.
-- [Prompting](prompting.md) — model-specific tips and tags.
-- [Models](models.md) — pick the right engine.
-- [Streaming & playback](streaming.md) — latency tiers and player backends.
-- [Output & formats](formats.md) — codecs and format strings.
+Run `sag effects` to list current IDs. Set `--filter-preset`, `--environment` or `--background-noise` with the matching ID. `--distance` and `--send-level` range from 0 to 1. Send level requires an environment. `--pan` ranges from -1 to 1. Nonzero pan or audible reverb produces stereo, which excludes raw PCM and G.711.
+
+For WebSocket options see [streaming](streaming.md). For accepted compatibility flags see [macOS say](say-compatibility.md).
