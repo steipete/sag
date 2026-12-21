@@ -24,12 +24,9 @@ func parseLabelFilters(filters []string) ([]labelFilter, error) {
 		if item == "" {
 			continue
 		}
-		parts := strings.SplitN(item, "=", 2)
-		if len(parts) != 2 {
-			return nil, fmt.Errorf("label filter %q must be key=value", raw)
-		}
-		key := strings.ToLower(strings.TrimSpace(parts[0]))
-		value := strings.ToLower(strings.TrimSpace(parts[1]))
+		key, value, _ := strings.Cut(strings.ToLower(item), "=")
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
 		if key == "" || value == "" {
 			return nil, fmt.Errorf("label filter %q must be key=value", raw)
 		}
@@ -52,18 +49,9 @@ func filterVoicesByLabels(voices []tts.Voice, filters []labelFilter) []tts.Voice
 }
 
 func matchesAllLabels(voice tts.Voice, filters []labelFilter) bool {
-	if len(filters) == 0 {
-		return true
-	}
-	if len(voice.Labels) == 0 {
-		return false
-	}
 	for _, filter := range filters {
 		val, ok := labelValue(voice.Labels, filter.key)
-		if !ok {
-			return false
-		}
-		if strings.ToLower(strings.TrimSpace(val)) != filter.value {
+		if !ok || strings.ToLower(strings.TrimSpace(val)) != filter.value {
 			return false
 		}
 	}
@@ -71,9 +59,6 @@ func matchesAllLabels(voice tts.Voice, filters []labelFilter) bool {
 }
 
 func labelValue(labels map[string]string, key string) (string, bool) {
-	if labels == nil {
-		return "", false
-	}
 	if val, ok := labels[key]; ok {
 		return val, true
 	}
