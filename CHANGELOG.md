@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.5.1 - Unreleased
+## 0.6.0 - 2026-12-21
+
+**Highlights:** Discover voices and stream text over WebSocket with the current ElevenLabs API (#55). Check saved IDs with `sag voices` before ElevenLabs retires legacy default voices on 2026-12-31. Go 1.27.5 fixes HTTP and JSON security vulnerabilities.
 
 ### Added
 - Discover current ElevenLabs speech models, limits, languages, shared voices, voice details, pronunciation dictionaries, speech effects and subscription usage.
