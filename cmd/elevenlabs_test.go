@@ -292,23 +292,26 @@ func TestReadOnlySocketDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chmod(path, 0600) }()
-	f, err := stageAudioOutput(path)
+	f, err := stageAudioOutput(path, recordingOptions{})
 	if err == nil {
 		_ = f.Close()
 		t.Fatal("accepted a read-only recording")
 	}
 }
 
-func TestBufferedPlaybackFailureKeepsTimings(t *testing.T) {
+func TestBufferedPlaybackFailureKeepsAudioAndTimings(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"audio_base64":"YQ==","alignment":{"characters":["a"]}}`)
 	}))
 	defer srv.Close()
 	play := playToSpeakers
 	defer func() { playToSpeakers = play }()
-	playToSpeakers = func(context.Context, io.Reader) error { return errors.New("playback failed") }
-	audio := filepath.Join(t.TempDir(), "speech.mp3")
+	audio := existingRecording(t)
 	timing := audio + ".jsonl"
+	playToSpeakers = func(context.Context, io.Reader) error {
+		checkRecording(t, audio, "a")
+		return errors.New("playback failed")
+	}
 	_, err := executeFixture(t, srv.URL, "speak", "--voice-id", "id", "--no-stream", "-o", audio, "--play", "--timestamps", timing, "a")
 	if err == nil || !strings.Contains(err.Error(), "playback failed") {
 		t.Fatal(err)
@@ -389,7 +392,7 @@ func TestStagedOutputPreservesModeAndDetectsReplacement(t *testing.T) {
 		if err := os.Chmod(path, 0640); err != nil {
 			t.Fatal(err)
 		}
-		opts := speakOptions{outputPath: path, stageOutput: true}
+		opts := speakOptions{outputPath: path}
 		_, err := streamAndPlay(t.Context(), opts, func(context.Context) (io.ReadCloser, error) {
 			if replace {
 				if err := os.Rename(path, path+".bak"); err != nil {
@@ -424,7 +427,7 @@ func TestStagedOutputKeepsExistingFileIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = streamAndPlay(t.Context(), speakOptions{outputPath: path, stageOutput: true}, func(context.Context) (io.ReadCloser, error) {
+	_, err = streamAndPlay(t.Context(), speakOptions{outputPath: path}, func(context.Context) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader("new")), nil
 	})
 	if err != nil {
@@ -441,7 +444,7 @@ func TestStagedOutputKeepsExistingFileIdentity(t *testing.T) {
 
 func TestStagedOutputKeepsRecordingOnPublishError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "audio.mp3")
-	s, err := stageAudioOutput(path)
+	s, err := stageAudioOutput(path, recordingOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +454,7 @@ func TestStagedOutputKeepsRecordingOnPublishError(t *testing.T) {
 	if err := os.WriteFile(path, []byte("other"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.finish(nil); err == nil || !strings.Contains(err.Error(), s.Name()) {
+	if err := s.finish(t.Context(), nil); err == nil || !strings.Contains(err.Error(), s.Name()) {
 		t.Fatalf("missing recovery path: %v", err)
 	}
 	for name, want := range map[string]string{path: "other", s.Name(): "generated"} {

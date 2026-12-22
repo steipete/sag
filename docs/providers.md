@@ -98,4 +98,4 @@ The default base URL is `http://127.0.0.1:8880/v1`. Keep `/v1` when changing `--
 
 Use `.mp3` or `--format mp3` and speed 0.5–2.0. The server selected 24 kHz mono MP3 in this test. Hosted tuning, sample-rate and bitrate selection, other formats and `voices --try` are unavailable. Standard input is read in full. The tested server defaults to a million characters and a 32 MiB request body limit.
 
-With streaming (the default), sag stages MP3 files beside the destination so an interrupted transfer leaves an existing recording intact. A symlink must point to an existing file. Existing recordings must be readable and writable. Allow space for the temporary recording and a backup. Pipes and devices receive data directly and can receive partial audio. With `--no-stream`, sag requests a complete response and buffers up to 64 MiB of audio.
+Streaming is the default. With `--no-stream`, sag requests a complete response and buffers up to 64 MiB of audio. Both modes [protect existing recordings](streaming.md#recording-safety) if generation fails.

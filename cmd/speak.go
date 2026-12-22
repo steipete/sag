@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -29,7 +30,7 @@ type speakOptions struct {
 	outputPath  string
 	outputFmt   string
 	stream      bool
-	stageOutput bool
+	recording   recordingOptions
 	play        bool
 	latencyTier int
 	speed       float64
@@ -197,12 +198,6 @@ func init() {
 					return provider.sixtydb.ConvertTTS(ctx, payload)
 				}
 			case providerLocal:
-				if opts.stream && opts.outputPath != "" {
-					opts.outputPath, opts.stageOutput, err = localStreamOutput(opts.outputPath)
-					if err != nil {
-						return err
-					}
-				}
 				payload := localtts.Request{Model: opts.modelID, Input: text, Voice: opts.voiceID, Speed: opts.speed, ResponseFormat: "mp3"}
 				streamFunc = func(ctx context.Context) (io.ReadCloser, error) { return provider.local.StreamTTS(ctx, payload) }
 				convertFunc = func(ctx context.Context) ([]byte, error) { return provider.local.ConvertTTS(ctx, payload) }
@@ -483,29 +478,35 @@ func streamAndPlay(ctx context.Context, opts speakOptions, stream func(context.C
 		}
 	}
 	writers := make([]io.Writer, 0, 2)
-	staged := opts.websocket || opts.stageOutput
-	if staged && opts.outputPath != "" {
-		file, openErr := stageAudioOutput(opts.outputPath)
+	if opts.outputPath != "" {
+		file, openErr := stageAudioOutput(opts.outputPath, opts.recording)
 		if openErr != nil {
 			return 0, openErr
 		}
-		defer func() { err = file.finish(err) }()
-		writers = append(writers, file)
+		if file != nil {
+			var stop context.CancelFunc
+			ctx, stop = signal.NotifyContext(ctx, os.Interrupt)
+			defer stop()
+			defer func() { err = file.finish(ctx, err) }()
+			writers = append(writers, file)
+		}
 	}
 	resp, err := stream(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = resp.Close() }()
-	if !staged && opts.outputPath != "" {
-		if err := os.MkdirAll(filepath.Dir(opts.outputPath), 0755); err != nil {
-			return 0, err
+	// Open a pipe only once the request succeeds. Opening it can block.
+	if opts.outputPath != "" && len(writers) == 0 {
+		// Reopening stdout on Linux loses the shell's file position and append flag.
+		file := os.Stdout
+		if !stdoutPath(opts.outputPath) {
+			file, err = openDirectAudio(opts.outputPath)
+			if err != nil {
+				return 0, err
+			}
+			defer func() { err = errors.Join(err, file.Close()) }()
 		}
-		file, openErr := os.Create(opts.outputPath)
-		if openErr != nil {
-			return 0, openErr
-		}
-		defer func() { err = errors.Join(err, file.Close()) }()
 		writers = append(writers, file)
 	}
 	if opts.play {
@@ -545,29 +546,31 @@ func convertAndPlay(ctx context.Context, opts speakOptions, convert func(context
 		return 0, errors.New("nothing to do: enable --play or provide --output")
 	}
 
-	data, err := convert(ctx)
-	if err != nil {
-		return 0, err
+	// A buffered conversion is complete before playback. Save it first so a
+	// player failure never requires another synthesis.
+	var data []byte
+	var err error
+	if opts.outputPath != "" {
+		save := speakOptions{outputPath: opts.outputPath, recording: recordingOptions{createMode: 0644}}
+		_, err = streamAndPlay(ctx, save, func(ctx context.Context) (io.ReadCloser, error) {
+			data, err = convert(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return io.NopCloser(bytes.NewReader(data)), nil
+		})
+	} else {
+		data, err = convert(ctx)
 	}
 	n := int64(len(data))
-
-	if opts.outputPath != "" {
-		if err := os.MkdirAll(filepath.Dir(opts.outputPath), 0o755); err != nil {
-			return n, err
-		}
-		if err := os.WriteFile(opts.outputPath, data, 0o644); err != nil {
-			return n, err
-		}
+	if err != nil || !opts.play {
+		return n, err
 	}
-
-	if opts.play {
-		player, err := playbackFunc(opts.player)
-		if err != nil {
-			return n, err
-		}
-		return n, player(ctx, bytes.NewReader(data))
+	player, err := playbackFunc(opts.player)
+	if err != nil {
+		return n, err
 	}
-	return n, nil
+	return n, player(ctx, bytes.NewReader(data))
 }
 
 func resolveVoice(ctx context.Context, client tts.VoiceCatalog, voiceInput string, forceID bool) (string, error) {
@@ -693,22 +696,6 @@ func inferFormatFromExt(path string) string {
 	default:
 		return ""
 	}
-}
-
-// Stage recordings beside their targets, but keep pipes and devices streaming directly.
-func localStreamOutput(path string) (string, bool, error) {
-	info, err := os.Stat(path)
-	if os.IsNotExist(err) {
-		return path, true, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	if !info.Mode().IsRegular() {
-		return path, false, nil
-	}
-	target, err := filepath.EvalSymlinks(path)
-	return target, true, err
 }
 
 func prepareLocalOptions(cmd *cobra.Command, opts *speakOptions) error {
