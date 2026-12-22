@@ -133,3 +133,61 @@ func TestLegacyVoiceList(t *testing.T) {
 		t.Fatalf("legacy voices: %v %v", voices, err)
 	}
 }
+
+func TestSpeechRequestsMatchStreamMode(t *testing.T) {
+	for _, stream := range []bool{true, false} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var payload struct{ Stream *bool }
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Stream == nil || *payload.Stream != stream {
+				t.Errorf("expected explicit stream=%t, got %+v, %v", stream, payload, err)
+			}
+			w.Header().Set("Content-Type", "audio/mpeg")
+			_, _ = io.WriteString(w, "mp3")
+		}))
+		defer server.Close()
+		client, _ := NewClient(server.URL)
+		if stream {
+			body, err := client.StreamTTS(t.Context(), Request{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = body.Close()
+		} else if _, err := client.ConvertTTS(t.Context(), Request{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSpeechDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		code                    int
+		contentType, body, want string
+	}{
+		{400, "application/json", "private text", "sag voices --provider local"},
+		{404, "text/plain", "private text", "--base-url"},
+		{200, "audio/mpeg", "", "empty"},
+		{200, "audio/wav", "private text", "MP3"},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", tc.contentType)
+			w.WriteHeader(tc.code)
+			_, _ = io.WriteString(w, tc.body)
+		}))
+		client, _ := NewClient(server.URL)
+		_, err := client.ConvertTTS(t.Context(), Request{Input: "private text"})
+		server.Close()
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private text") {
+			t.Errorf("expected %q, got %v", tc.want, err)
+		}
+	}
+}
+
+func TestStoppedServerHint(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	client, _ := NewClient(server.URL)
+	_, err := client.ListVoices(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "Kokoro-FastAPI") || !strings.Contains(err.Error(), "--base-url") {
+		t.Fatalf("missing setup hint: %v", err)
+	}
+}

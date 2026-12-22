@@ -25,6 +25,7 @@ var (
 		Example: "  sag \"Hi Peter\"\n  echo 'piped input' | sag\n  sag speak --model-id eleven_multilingual_v2 --rate 200 \"Faster speech\"\n  sag prompting",
 		Version: "0.6.0",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = cfg.Provider == providerLocal
 			if versionFlag {
 				fmt.Println(cmd.Root().Name(), cmd.Root().Version)
 				os.Exit(0)
@@ -38,7 +39,6 @@ var (
 func Execute() {
 	maybeDefaultToSpeak()
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }

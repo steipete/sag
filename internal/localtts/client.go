@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -75,11 +76,23 @@ func (c *Client) request(ctx context.Context, method, endpoint string, body io.R
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return nil, fmt.Errorf("cannot connect to local runtime, start Kokoro-FastAPI or check --base-url: %w", err)
+		}
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = resp.Body.Close()
 		// Runtime error bodies can echo private input text.
+		switch resp.StatusCode {
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			if endpoint == "audio/speech" {
+				return nil, fmt.Errorf("local runtime returned HTTP %d: check input, --model-id and voice (run 'sag voices --provider local')", resp.StatusCode)
+			}
+		case http.StatusNotFound:
+			return nil, errors.New("local runtime returned HTTP 404: check --base-url (include /v1 for Kokoro-FastAPI)")
+		}
 		return nil, fmt.Errorf("local runtime returned HTTP %d", resp.StatusCode)
 	}
 	return resp, nil
@@ -87,7 +100,14 @@ func (c *Client) request(ctx context.Context, method, endpoint string, body io.R
 
 // StreamTTS opens a streaming MP3 response.
 func (c *Client) StreamTTS(ctx context.Context, payload Request) (io.ReadCloser, error) {
-	body, err := json.Marshal(payload)
+	return c.speech(ctx, payload, true)
+}
+
+func (c *Client) speech(ctx context.Context, payload Request, stream bool) (io.ReadCloser, error) {
+	body, err := json.Marshal(struct {
+		Request
+		Stream bool `json:"stream"`
+	}{payload, stream})
 	if err != nil {
 		return nil, err
 	}
@@ -95,17 +115,36 @@ func (c *Client) StreamTTS(ctx context.Context, payload Request) (io.ReadCloser,
 	if err != nil {
 		return nil, err
 	}
-	contentType := strings.ToLower(resp.Header.Get("Content-Type"))
-	if !strings.HasPrefix(contentType, "audio/") && !strings.HasPrefix(contentType, "application/octet-stream") {
+	contentType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	switch contentType {
+	case "audio/mpeg", "audio/mp3", "application/octet-stream":
+		return &audioStream{ReadCloser: resp.Body}, nil
+	default:
 		_ = resp.Body.Close()
-		return nil, errors.New("local runtime did not return audio")
+		return nil, errors.New("local runtime did not return MP3 audio")
 	}
-	return resp.Body, nil
+}
+
+type audioStream struct {
+	io.ReadCloser
+	started bool
+}
+
+func (s *audioStream) Read(p []byte) (int, error) {
+	n, err := s.ReadCloser.Read(p)
+	s.started = s.started || n > 0
+	if err == io.EOF && !s.started {
+		return 0, errors.New("local runtime returned empty audio")
+	}
+	if err != nil && err != io.EOF {
+		return n, fmt.Errorf("local audio interrupted: %w", err)
+	}
+	return n, err
 }
 
 // ConvertTTS reads a bounded complete MP3 response.
 func (c *Client) ConvertTTS(ctx context.Context, payload Request) ([]byte, error) {
-	body, err := c.StreamTTS(ctx, payload)
+	body, err := c.speech(ctx, payload, false)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +165,8 @@ func (c *Client) ListVoices(ctx context.Context) ([]tts.Voice, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var result struct {
-		Voices []json.RawMessage `json:"voices"`
+		Voices       []json.RawMessage `json:"voices"`
+		DefaultVoice string            `json:"default_voice"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result); err != nil {
 		return nil, errors.New("invalid local runtime voice list")
@@ -149,7 +189,7 @@ func (c *Client) ListVoices(ctx context.Context) ([]tts.Voice, error) {
 		if voice.Name == "" {
 			voice.Name = voice.ID
 		}
-		voices = append(voices, tts.Voice{VoiceID: voice.ID, Name: voice.Name, Category: "local"})
+		voices = append(voices, tts.Voice{VoiceID: voice.ID, Name: voice.Name, Category: "local", IsDefault: voice.ID == result.DefaultVoice})
 	}
 	return voices, nil
 }

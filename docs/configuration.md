@@ -12,7 +12,7 @@
 | Playback | `--player afplay` or `--player oto`, otherwise `SAG_PLAYER` or platform auto |
 | Live tests | `SAG_LIVE=1` and `ELEVENLABS_API_KEY` together enable paid tests |
 
-Key files are trimmed. Missing or empty configured files are errors. The voice environment variables are IDs. For 60db and local, omitting the voice selects the first catalog entry.
+Key files are trimmed. Missing or empty configured files are errors. The voice environment variables are IDs. With no voice specified, local uses the server's `default_voice` if listed, otherwise the first catalog entry. 60db uses the first catalog entry.
 
 `--base-url` changes the destination for the selected provider. Hosted credentials go there, so choose a trusted origin. Defaults are `https://api.elevenlabs.io`, `https://api.60db.ai` and `http://127.0.0.1:8880/v1`. See [providers](providers.md) for local restrictions. ElevenLabs API redirects are refused.
 

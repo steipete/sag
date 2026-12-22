@@ -1,6 +1,8 @@
 # Output formats
 
-`--format` takes an ElevenLabs output ID and overrides the extension. The default and unrecognized extensions use `mp3_44100_128`. `.wav` and `.wave` select `wav_44100`. `.ogg` and `.opus` select `opus_48000_64`. The `wav` shorthand selects `wav_44100`.
+For [local Kokoro](providers.md#local-kokoro), use `.mp3` or `--format mp3`. IDs such as `mp3_44100_128` still select MP3 but warn because the server controls the sample rate and bitrate. 60db supplies 48 kHz WAV.
+
+For ElevenLabs, `--format` takes an output ID and overrides the extension. The default and unrecognized extensions use `mp3_44100_128`. `.wav` and `.wave` select `wav_44100`. `.ogg` and `.opus` select `opus_48000_64`. The `wav` shorthand selects `wav_44100`.
 
 | Format family | Available IDs or suffixes | Playback |
 | --- | --- | --- |
@@ -17,4 +19,4 @@ sag -o clip.wav --format wav_24000 "Hello."
 ffprobe -v error -show_entries stream=codec_name,sample_rate,duration -of compact clip.wav
 ```
 
-Output directories are created on demand. Audio files are overwritten. See [streaming](streaming.md) and the official [conversion](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) and [streaming](https://elevenlabs.io/docs/api-reference/text-to-speech/stream) references. 60db supplies 48 kHz WAV and local Kokoro supplies MP3.
+Output directories are created on demand. Audio files are overwritten. See [streaming](streaming.md) and the official [conversion](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) and [streaming](https://elevenlabs.io/docs/api-reference/text-to-speech/stream) references.

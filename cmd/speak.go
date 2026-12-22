@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,11 @@ func init() {
 
 			forceVoiceID := cmd.Flags().Changed("voice-id")
 			voiceInput := opts.voiceID
+			if provider.name == providerLocal && strings.TrimSpace(voiceInput) != "?" {
+				if err := prepareLocalOptions(cmd, &opts); err != nil {
+					return err
+				}
+			}
 			if provider.name == providerElevenLabs && voiceInput == "" {
 				if env := os.Getenv("ELEVENLABS_VOICE_ID"); env != "" {
 					voiceInput = env
@@ -191,8 +197,11 @@ func init() {
 					return provider.sixtydb.ConvertTTS(ctx, payload)
 				}
 			case providerLocal:
-				if err := prepareLocalOptions(cmd, &opts); err != nil {
-					return err
+				if opts.stream && opts.outputPath != "" {
+					opts.outputPath, opts.stageOutput, err = localStreamOutput(opts.outputPath)
+					if err != nil {
+						return err
+					}
 				}
 				payload := localtts.Request{Model: opts.modelID, Input: text, Voice: opts.voiceID, Speed: opts.speed, ResponseFormat: "mp3"}
 				streamFunc = func(ctx context.Context) (io.ReadCloser, error) { return provider.local.StreamTTS(ctx, payload) }
@@ -349,7 +358,7 @@ func applyRateAndSpeed(opts *speakOptions) error {
 		}
 		return nil
 	}
-	if opts.speed < 0.5 || opts.speed > 2.0 {
+	if math.IsNaN(opts.speed) || opts.speed < 0.5 || opts.speed > 2.0 {
 		return errors.New("speed must be between 0.5 and 2.0 (e.g. 1.1 for 10% faster)")
 	}
 	return nil
@@ -573,8 +582,15 @@ func resolveVoice(ctx context.Context, client tts.VoiceCatalog, voiceInput strin
 		if len(voices) == 0 {
 			return "", errors.New("no voices available; specify --voice")
 		}
-		fmt.Fprintf(os.Stderr, "defaulting to voice %s (%s)\n", voices[0].Name, voices[0].VoiceID)
-		return voices[0].VoiceID, nil
+		selected := voices[0]
+		for _, voice := range voices {
+			if voice.IsDefault {
+				selected = voice
+				break
+			}
+		}
+		fmt.Fprintf(os.Stderr, "defaulting to voice %s (%s)\n", selected.Name, selected.VoiceID)
+		return selected.VoiceID, nil
 	}
 	if voiceInput == "?" {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -646,6 +662,9 @@ func resolveVoice(ctx context.Context, client tts.VoiceCatalog, voiceInput strin
 		}
 	}
 
+	if _, local := client.(*localtts.Client); local {
+		return "", fmt.Errorf("voice %q not found, try 'sag voices --provider local'", voiceInput)
+	}
 	return "", fmt.Errorf("voice %q not found; try 'sag voices' or -v '?'", voiceInput)
 }
 
@@ -676,6 +695,22 @@ func inferFormatFromExt(path string) string {
 	}
 }
 
+// Stage recordings beside their targets, but keep pipes and devices streaming directly.
+func localStreamOutput(path string) (string, bool, error) {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return path, true, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if !info.Mode().IsRegular() {
+		return path, false, nil
+	}
+	target, err := filepath.EvalSymlinks(path)
+	return target, true, err
+}
+
 func prepareLocalOptions(cmd *cobra.Command, opts *speakOptions) error {
 	for _, flag := range []string{"stability", "similarity", "similarity-boost", "style", "speaker-boost", "no-speaker-boost", "seed", "normalize", "lang", "latency-tier"} {
 		if cmd.Flags().Changed(flag) {
@@ -688,9 +723,17 @@ func prepareLocalOptions(cmd *cobra.Command, opts *speakOptions) error {
 	if strings.TrimSpace(opts.modelID) == "" {
 		return errors.New("local runtime requires a model ID")
 	}
-	if opts.outputFmt != "mp3" && !strings.HasPrefix(opts.outputFmt, "mp3_") {
-		return errors.New("local runtime adapter supports MP3 output only")
+	if cmd.Flags().Changed("format") {
+		if strings.HasPrefix(opts.outputFmt, "mp3_") {
+			cmd.PrintErrln("warning: local runtime chooses the MP3 sample rate and bitrate, use --format mp3")
+		} else if opts.outputFmt != "mp3" {
+			return errors.New("local runtime supports MP3 only, use --format mp3")
+		}
+	} else {
+		switch strings.ToLower(filepath.Ext(opts.outputPath)) {
+		case ".wav", ".wave", ".ogg", ".opus", ".flac", ".aac", ".m4a", ".pcm", ".aif", ".aiff", ".ulaw", ".alaw":
+			return errors.New("local runtime supports MP3 only, use an .mp3 output file")
+		}
 	}
-	opts.outputFmt = "mp3"
 	return nil
 }
