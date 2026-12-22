@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.7.1 - Unreleased
+
 ## 0.7.0 - 2026-12-22
 
 **Highlights:** When a key, voice or connection is missing, sag now prints just the error and skips about 60 lines of help. Unknown flags still show usage (#65). 60db searches no longer crash or miss matches beyond `--limit`, and unavailable previews no longer cause repeated timeouts (#64).
