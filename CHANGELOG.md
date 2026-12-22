@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.6.2 - Unreleased
+## 0.6.2 - 2026-12-22
+
+**Highlights:** If you press Ctrl-C or lose the connection, sag now keeps your existing recording intact across all providers, including ElevenLabs HTTP streaming (#61). ElevenLabs retires legacy default voices on 2026-12-31. Check saved IDs with `sag voices` using the catalog updated in 0.6.0 (#55).
 
 ### Fixed
 - Keep existing recordings intact when ElevenLabs HTTP streams fail or you press Ctrl-C. All providers now discard incomplete audio from staged files. Streaming playback still starts as audio arrives.
+
+### Recording safety
+This fixes the limitation described in the 0.6.1 notes. With ordinary ElevenLabs HTTP streaming, sag now saves the recording only after the stream and any playback finish successfully. With `--play -o`, a streaming player such as `oto` can still start before the download finishes.
+
+Pipes and devices can receive partial audio. For regular files, allow space for the new recording and a backup. The [recording safety guide](https://github.com/steipete/sag/blob/v0.6.2/docs/streaming.md#recording-safety) explains how to recover if the final copy fails.
 
 ## 0.6.1 - 2026-12-21
 
