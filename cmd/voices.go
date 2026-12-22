@@ -99,7 +99,7 @@ func init() {
 				if more {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "More voices available with --page %d\n", opts.page+1)
 				}
-			case provider.elevenlabs != nil:
+			case provider.elevenlabs != nil || provider.local != nil:
 				limit := opts.limit
 				if opts.query != "" || len(labelFilters) > 0 {
 					limit = 0

@@ -44,12 +44,19 @@ HTTP streams audio by default after reading the full text. `--websocket` sends o
 
 ## Other providers
 
-With only `SIXTYDB_API_KEY` or `SIXTYDB_API_KEY_FILE` set, use `sag voices` to pick a voice. 60db returns buffered 48 kHz WAV. Run a trusted [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) instance yourself for local MP3. The adapter disables proxies, rejects redirects and non-loopback addresses, and bypasses hosted credentials. The runtime owns model downloads and its own network behavior.
+With only `SIXTYDB_API_KEY` or `SIXTYDB_API_KEY_FILE` set, use `sag voices` to pick a voice. 60db returns buffered 48 kHz WAV.
+
+## Offline speech with Kokoro
+
+Follow the [English setup and offline instructions](docs/providers.md#local-kokoro) to download Kokoro-82M v1.0 once and start Kokoro-FastAPI v0.10.0 at `127.0.0.1:8880`. Tested on Apple Silicon with macOS 27.3 and Python 3.12.16. Allow about 1.3 GiB for the server, environment and model, plus space for installation caches. No hosted key is needed.
 
 ```sh
 sag voices --provider local
 sag --provider local --voice-id af_heart -o local.mp3 "Hello locally."
+printf 'Hello again.\n' | sag --provider local -v heart --speed 1.2
 ```
+
+Local output is MP3 only. Omit the voice to use the server's default when listed. sag bypasses hosted credentials and proxies, refuses redirects and connects only to literal loopback addresses. If the server stops, sag fails without switching providers. The separate server receives the text and controls its own logging and network access.
 
 See [providers](docs/providers.md), the [full flag reference](docs/speak.md), [voice selection](docs/voices.md) and [troubleshooting](docs/troubleshooting.md).
 

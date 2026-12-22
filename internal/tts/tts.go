@@ -10,6 +10,7 @@ import (
 // filtering, query, and resolution paths.
 type Voice struct {
 	VoiceID     string            `json:"voice_id"`
+	IsDefault   bool              `json:"-"`
 	Name        string            `json:"name"`
 	Category    string            `json:"category"`
 	Description string            `json:"description"`

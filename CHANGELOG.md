@@ -2,6 +2,9 @@
 
 ## 0.6.1 - Unreleased
 
+### Fixed
+- Honor Kokoro's default voice, rank local matches before limiting results, send the selected streaming mode and protect saved MP3s if the server disconnects. Includes a tested offline setup for Apple Silicon. Thanks @peetzweg. (#46)
+
 ## 0.6.0 - 2026-12-21
 
 **Highlights:** Discover voices and stream text over WebSocket with the current ElevenLabs API (#55). Check saved IDs with `sag voices` before ElevenLabs retires legacy default voices on 2026-12-31. Go 1.27.5 fixes HTTP and JSON security vulnerabilities.
