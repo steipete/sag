@@ -69,13 +69,6 @@ func (o elevenOptions) configure(f *pflag.FlagSet, r *elevenlabs.TTSRequest) err
 	if len(o.previousIDs) > 3 || len(o.nextIDs) > 3 || len(o.dicts) > 3 {
 		return errors.New("at most 3 previous IDs, 3 next IDs and 3 dictionaries are allowed")
 	}
-	for _, ids := range [][]string{o.previousIDs, o.nextIDs} {
-		for _, id := range ids {
-			if strings.TrimSpace(id) == "" {
-				return errors.New("empty request ID")
-			}
-		}
-	}
 	if len(o.previousIDs)+len(o.nextIDs) > 0 {
 		if r.ModelID == "eleven_v3" || o.noLogging {
 			return errors.New("request stitching is unavailable with eleven_v3 or --no-logging")
@@ -154,12 +147,6 @@ func unitRange(n float64) bool { return n >= 0 && n <= 1 }
 func buildElevenLabsTTSRequest(cmd *cobra.Command, o speakOptions, text string) (elevenlabs.TTSRequest, error) {
 	var empty elevenlabs.TTSRequest
 	f := cmd.Flags()
-	if strings.TrimSpace(o.modelID) == "" || strings.TrimSpace(o.outputFmt) == "" {
-		return empty, errors.New("model and format must not be empty")
-	}
-	if !o.websocket && strings.TrimSpace(text) == "" {
-		return empty, errors.New("empty text")
-	}
 	v4 := strings.HasPrefix(o.modelID, "eleven_v4")
 	v := &elevenlabs.VoiceSettings{}
 	v3 := o.modelID == "eleven_v3"

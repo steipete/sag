@@ -52,14 +52,8 @@ func init() {
 			if opts.page < 0 || opts.library && (opts.limit == 0 || opts.limit > 100) {
 				return errors.New("library pages require --page >= 0 and --limit 1..100")
 			}
-			hasLabelFilters := false
-			for _, label := range opts.labels {
-				if strings.TrimSpace(label) != "" {
-					hasLabelFilters = true
-					break
-				}
-			}
-			if opts.try && strings.TrimSpace(opts.search) == "" && strings.TrimSpace(opts.query) == "" && !hasLabelFilters && (!cmd.Flags().Changed("limit") || opts.limit == 0) {
+			hasLabelFilters := len(opts.labels) > 0
+			if opts.try && opts.search == "" && opts.query == "" && !hasLabelFilters && (!cmd.Flags().Changed("limit") || opts.limit == 0) {
 				return errors.New("--try requires --search, --query, --label, or --limit to avoid playing all voices")
 			}
 

@@ -710,9 +710,6 @@ func prepareLocalOptions(cmd *cobra.Command, opts *speakOptions) error {
 	if !cmd.Flags().Changed("model-id") {
 		opts.modelID = "kokoro"
 	}
-	if strings.TrimSpace(opts.modelID) == "" {
-		return errors.New("local runtime requires a model ID")
-	}
 	if cmd.Flags().Changed("format") {
 		if strings.HasPrefix(opts.outputFmt, "mp3_") {
 			cmd.PrintErrln("warning: local runtime chooses the MP3 sample rate and bitrate, use --format mp3")

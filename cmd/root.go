@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -38,8 +37,7 @@ var (
 
 // Execute is the entry point from main.
 func Execute() {
-	maybeDefaultToSpeak()
-	if err := rootCmd.Execute(); err != nil {
+	if err := execute(os.Args[1:]); err != nil {
 		os.Exit(1)
 	}
 }
@@ -52,47 +50,12 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&versionFlag, "version", "V", false, "Print version and exit")
 }
 
-// maybeDefaultToSpeak injects the "speak" subcommand when the user calls `sag` like macOS `say`.
-func maybeDefaultToSpeak() {
-	if len(os.Args) <= 1 {
-		// Still default to speak if stdin has piped data
-		if !isStdinTTY() {
-			os.Args = append(os.Args, "speak")
-		}
-		return
+func execute(args []string) error {
+	args, err := parseArgs(args)
+	if err != nil {
+		rootCmd.PrintErrln(rootCmd.ErrPrefix(), err)
+		return err
 	}
-
-	// npm/pnpm pass-through typically prefixes args with "--"; drop it so flags still parse.
-	if os.Args[1] == "--" {
-		os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
-		if len(os.Args) <= 1 {
-			return
-		}
-	}
-
-	first := os.Args[1]
-	if isKnownSubcommand(first) || isCobraBuiltin(first) || first == "-h" || first == "--help" {
-		return
-	}
-	os.Args = append([]string{os.Args[0], "speak"}, os.Args[1:]...)
-}
-
-func isCobraBuiltin(name string) bool {
-	name = strings.ToLower(name)
-	return name == "help" || name == "completion"
-}
-
-func isKnownSubcommand(name string) bool {
-	name = strings.ToLower(name)
-	for _, cmd := range rootCmd.Commands() {
-		if cmd.Name() == name {
-			return true
-		}
-		for _, a := range cmd.Aliases {
-			if a == name {
-				return true
-			}
-		}
-	}
-	return false
+	rootCmd.SetArgs(args)
+	return rootCmd.Execute()
 }

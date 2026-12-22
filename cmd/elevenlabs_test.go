@@ -29,8 +29,7 @@ func executeFixture(t *testing.T, url string, args ...string) (string, error) {
 	var out bytes.Buffer
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(io.Discard)
-	rootCmd.SetArgs(args)
-	err := rootCmd.Execute()
+	err := execute(args)
 	return out.String(), err
 }
 
@@ -77,11 +76,11 @@ func TestSpeechOptions(t *testing.T) {
 	defer srv.Close()
 	output := filepath.Join(t.TempDir(), "speech.wav")
 	timing := output + ".jsonl"
-	_, err := executeFixture(t, srv.URL, "speak", "--voice-id", "g", "--model-id", "eleven_v4", "--lang", "FIL", "--stability", "0.43", "--similarity", "0", "--clone-strength", "0", "--latency-tier", "3", "--previous-text", "hi", "--next-request-id", "a", "--next-request-id", "b", "--dictionary", "terms:v2", "--dictionary", "names", "--environment", "hall", "--send-level", "0", "--timestamps", timing, "-o", output, "a")
+	_, err := executeFixture(t, srv.URL, "speak", "--voice-id", "g", "--model-id", "eleven_v4", "--lang", "FIL", "--stability", "0.43", "--similarity", "0", "--clone-strength", "0", "--latency-tier", "3", "--previous-text", "--note=first item\n- second item", "--pan", "-0.5", "--next-request-id", "a", "--next-request-id", "b", "--dictionary", "terms:v2", "--dictionary", "names", "--environment", "hall", "--send-level", "0", "--timestamps", timing, "-o", output, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.LanguageCode != "fil" || req.VoiceSettings == nil || req.VoiceSettings.Speed != nil || req.VoiceSettings.CloneStrength == nil || req.PreviousText != "hi" || len(req.NextIDs) != 2 || len(req.Dictionaries) != 2 || req.Dictionaries[0].Version != "v2" || req.Effects == nil || *req.Effects.Send != 0 {
+	if req.LanguageCode != "fil" || req.VoiceSettings == nil || req.VoiceSettings.Speed != nil || req.VoiceSettings.CloneStrength == nil || req.PreviousText != "--note=first item\n- second item" || len(req.NextIDs) != 2 || len(req.Dictionaries) != 2 || req.Dictionaries[0].Version != "v2" || req.Effects == nil || req.Effects.Pan != -0.5 || req.Effects.Send == nil || *req.Effects.Send != 0 {
 		t.Fatalf("%+v", req)
 	}
 	if data, err := os.ReadFile(output); err != nil || string(data) != "RIFF" {
