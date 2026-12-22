@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.6.1 - 2026-12-21
 
 **Highlights:** If a local Kokoro stream fails, sag keeps your existing MP3 intact (#58). ElevenLabs retires legacy default voices on 2026-12-31. Check saved IDs with `sag voices` using the updated catalog from 0.6.0 (#55).
