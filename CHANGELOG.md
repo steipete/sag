@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.7.1 - 2026-12-22
 
 **Highlights:** An empty `--output ""` could play private text aloud instead of saving it. If you left out the file name, sag could overwrite a file named after the next flag. Both problems affected v0.1.0 through v0.7.0, including the first GitHub Release (v0.2.0). Upgrade to v0.7.1 (#68).
