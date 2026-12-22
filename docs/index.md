@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: "Speak text or save audio with ElevenLabs, 60db or a local Kokoro runtime."
+description: "Read text aloud or save it as audio, like macOS say. Use voices from ElevenLabs or 60db, or an offline voice on your own machine."
 permalink: /
 ---
 

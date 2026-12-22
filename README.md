@@ -1,10 +1,19 @@
-# sag
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.png">
+  <img src="docs/assets/readme-banner-light.png" alt="sag: give your terminal a voice. The command sag with a sentence, and the sound wave of that sentence.">
+</picture>
 
-Read text aloud or save audio from the command line. `sag "Hello"` works like macOS `say`. Use ElevenLabs or 60db with an API key, or a separately managed Kokoro runtime on loopback.
+**sag** reads text aloud or saves it as audio. `sag "Hello"` works like macOS `say`, with voices from ElevenLabs or 60db, or offline with Kokoro running on your own machine.
+
+[Install](#install) · [Speak and save](#speak-and-save) · [Voices and models](#elevenlabs) · [Offline speech](#offline-speech-with-kokoro) · [Changelog](CHANGELOG.md)
 
 ## Install
 
-[Download a release](https://github.com/steipete/sag/releases/latest) for macOS, Linux or Windows, or install `steipete/tap/sag` with Homebrew. For a source build, use Go 1.25 or newer and the [platform prerequisites](docs/install.md). This README describes main. Check `sag --version` and `sag speak --help` for the features in your binary.
+```sh
+brew install steipete/tap/sag
+```
+
+There are also [downloads](https://github.com/steipete/sag/releases/latest) for macOS, Linux and Windows. To build from source, use Go 1.25 or newer and the [platform prerequisites](docs/install.md). This README describes main; `sag --version` and `sag speak --help` show what your copy supports.
 
 ## Speak and save
 

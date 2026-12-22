@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { css, faviconSvg, js, preThemeScript, themeToggleHtml } from "./docs-site-assets.mjs";
+import { css, faviconSvg, homeDemoHtml, js, preThemeScript, themeToggleHtml } from "./docs-site-assets.mjs";
 
 const root = process.cwd();
 const docsDir = path.join(root, "docs");
@@ -13,7 +13,7 @@ const cname = readCname();
 const siteBase = cname ? `https://${cname}` : "";
 
 const productName = "sag";
-const productTagline = "Text to speech from the command line";
+const productTagline = "Give your terminal a voice";
 const productDescription =
   "Speak text or save audio with ElevenLabs, 60db or a local Kokoro runtime.";
 const brewInstall = "brew install steipete/tap/sag";
@@ -358,29 +358,30 @@ function isHomePage(page) {
 
 function homeHero(page) {
   const description = page.frontmatter.description || productDescription;
-  const installRel = pageMap.get("install.md")?.outRel
-    ? hrefToOutRel(pageMap.get("install.md").outRel, page.outRel)
-    : "install.html";
-  const quickstartRel = pageMap.get("quickstart.md")?.outRel
-    ? hrefToOutRel(pageMap.get("quickstart.md").outRel, page.outRel)
-    : "quickstart.html";
-  const features = ["macOS say-style", "Streaming", "Voice search", "Model catalog", "MP3 / WAV / Opus", "afplay + oto"];
+  const href = (rel) => hrefToOutRel(pageMap.get(rel).outRel, page.outRel);
+  const link = (rel, className, text) => (pageMap.has(rel) ? `<a class="${className}" href="${href(rel)}">${text}</a>` : "");
+  const paths = [
+    ["quickstart.md", "Get started", "Set one key and say hello."],
+    ["voices.md", "Find a voice", "Search, filter and preview."],
+    ["streaming.md", "Stream", "Hear it while it is still being made."],
+    ["providers.md", "Go offline", "Run Kokoro on your own machine."],
+  ].filter(([rel]) => pageMap.has(rel));
   return `<header class="home-hero">
-        <p class="eyebrow">ElevenLabs · 60db · Kokoro</p>
         <h1>${escapeHtml(productTagline)}</h1>
         <p class="lede">${escapeHtml(description)}</p>
         <div class="home-cta">
-          <a class="btn btn-primary" href="${quickstartRel}">Quickstart</a>
+          ${link("quickstart.md", "btn btn-primary", "Quickstart")}
           <a class="btn btn-ghost" href="${repoBase}" rel="noopener">GitHub</a>
           <div class="home-install" aria-label="Install with Homebrew">
             <span class="prompt" aria-hidden="true">$</span>
             <code>${escapeHtml(brewInstall)}</code>
           </div>
+          ${link("install.md", "home-more", "Other ways to install")}
         </div>
-        <div class="home-services" aria-label="Highlights">
-          ${features.map((s) => `<span>${escapeHtml(s)}</span>`).join("")}
-        </div>
-        <p class="muted"><a href="${installRel}">Other install options →</a></p>
+        ${homeDemoHtml()}
+        <nav class="home-paths" aria-label="Pick your path">
+          ${paths.map(([rel, title, text]) => `<a href="${href(rel)}"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></a>`).join("\n          ")}
+        </nav>
       </header>`;
 }
 

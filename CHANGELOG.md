@@ -3,6 +3,7 @@
 ## 0.6.3 - Unreleased
 
 ### Fixed
+- Show just the error when a key, voice or connection is missing instead of burying it under the full help. Unknown flags still print the usage.
 - Prevent crashes when fetching 60db voice details, filter and rank before limiting search results, and avoid repeated requests for unavailable previews.
 - Keep the speech model table and documentation navigation within the screen on narrow phones.
 

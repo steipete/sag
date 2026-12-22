@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"bytes"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -141,5 +143,32 @@ func TestMaybeDefaultToSpeak_PipedStdin(t *testing.T) {
 		if os.Args[i] != want[i] {
 			t.Fatalf("args mismatch at %d: got %q want %q", i, os.Args[i], want[i])
 		}
+	}
+}
+
+func TestErrorsPrintUsageOnlyForInvalidFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantUsage bool
+	}{
+		{"missing key", []string{"voices", "--limit", "1"}, false},
+		{"unknown flag", []string{"voices", "--bogus"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetRootCommandState()
+			resetProviderEnv(t)
+			t.Cleanup(resetRootCommandState)
+			var out bytes.Buffer
+			rootCmd.SetOut(&out)
+			rootCmd.SetErr(&out)
+			rootCmd.SetArgs(tc.args)
+			if err := rootCmd.Execute(); err == nil {
+				t.Fatal("expected an error")
+			}
+			if got := strings.Contains(out.String(), "Usage:"); got != tc.wantUsage {
+				t.Fatalf("usage printed = %v, want %v:\n%s", got, tc.wantUsage, out.String())
+			}
+		})
 	}
 }
