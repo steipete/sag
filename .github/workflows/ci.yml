@@ -41,26 +41,17 @@ jobs:
       - name: Install system dependencies (audio)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
-      - name: Cache Go modules
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: ${{ runner.os }}-go-
-
       - name: Install dependencies
         run: go mod download
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0
           args: --timeout=3m
 
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
 
       - name: Check reachable vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
@@ -81,7 +72,7 @@ jobs:
           args: release --snapshot --clean --skip=publish
 
   linux-release-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:

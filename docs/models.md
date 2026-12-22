@@ -4,7 +4,9 @@ Use `sag models` for the current catalog. It selects `can_do_text_to_speech` ent
 
 ## Catalog on December 21, 2026
 
-| Model | Characters per request | Notes |
+Limits are in characters per request.
+
+| Model | Limit | Notes |
 | --- | ---: | --- |
 | `eleven_v4` | 100,000 | Expressive speech and long scripts |
 | `eleven_v4_turbo` | 100,000 | Lower-latency v4 |
