@@ -20,11 +20,7 @@ func parseLabelFilters(filters []string) ([]labelFilter, error) {
 	}
 	parsed := make([]labelFilter, 0, len(filters))
 	for _, raw := range filters {
-		item := strings.TrimSpace(raw)
-		if item == "" {
-			continue
-		}
-		key, value, _ := strings.Cut(strings.ToLower(item), "=")
+		key, value, _ := strings.Cut(strings.ToLower(raw), "=")
 		key = strings.TrimSpace(key)
 		value = strings.TrimSpace(value)
 		if key == "" || value == "" {
