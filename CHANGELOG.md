@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.6.3 - Unreleased
+## 0.7.0 - 2026-12-22
+
+**Highlights:** When a key, voice or connection is missing, sag now prints just the error and skips about 60 lines of help. Unknown flags still show usage (#65). 60db searches no longer crash or miss matches beyond `--limit`, and unavailable previews no longer cause repeated timeouts (#64).
 
 ### Fixed
 - Show just the error when a key, voice or connection is missing instead of burying it under the full help. Unknown flags still print the usage.
 - Prevent crashes when fetching 60db voice details, filter and rank before limiting search results, and avoid repeated requests for unavailable previews.
 - Keep the speech model table and documentation navigation within the screen on narrow phones.
+
+ElevenLabs retires its legacy default voices on December 31, 2026. Run `sag voices` to see current IDs.
 
 ## 0.6.2 - 2026-12-22
 
