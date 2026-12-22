@@ -1,6 +1,6 @@
 {
   "name": "sag",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "scripts": {
     "sag": "go run ./cmd/sag",

@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.7.1 - Unreleased
+## 0.7.1 - 2026-12-22
+
+**Highlights:** An empty `--output ""` could play private text aloud instead of saving it. If you left out the file name, sag could overwrite a file named after the next flag. Both problems affected v0.1.0 through v0.7.0, including the first GitHub Release (v0.2.0). Upgrade to v0.7.1 (#68).
 
 ### Fixed
 - Show help without synthesizing speech and reject blank arguments or missing option values. An empty `--output` could play private text aloud, and `--output --no-play` could overwrite a file named `--no-play`.
+
+### Updating scripts
+Omit optional flags and blank text arguments instead of passing empty strings. If you need a recording, check that the path is nonblank before calling sag. Omitting `--output` enables playback by default. Since v0.2.1, a valid output path disables playback unless you also pass `--play`.
+
+`--base-url ""` still selects the provider default. To pass a literal flag as a value, use `=`, as in `--previous-text=--help`.
 
 ## 0.7.0 - 2026-12-22
 
