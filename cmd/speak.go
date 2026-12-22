@@ -358,7 +358,7 @@ func applyRateAndSpeed(opts *speakOptions) error {
 		}
 		return nil
 	}
-	if math.IsNaN(opts.speed) || opts.speed < 0.5 || opts.speed > 2.0 {
+	if opts.speed < 0.5 || opts.speed > 2.0 {
 		return errors.New("speed must be between 0.5 and 2.0 (e.g. 1.1 for 10% faster)")
 	}
 	return nil
@@ -712,6 +712,9 @@ func localStreamOutput(path string) (string, bool, error) {
 }
 
 func prepareLocalOptions(cmd *cobra.Command, opts *speakOptions) error {
+	if math.IsNaN(opts.speed) {
+		return errors.New("local speed must be between 0.5 and 2.0")
+	}
 	for _, flag := range []string{"stability", "similarity", "similarity-boost", "style", "speaker-boost", "no-speaker-boost", "seed", "normalize", "lang", "latency-tier"} {
 		if cmd.Flags().Changed(flag) {
 			return fmt.Errorf("local runtime does not support --%s", flag)
