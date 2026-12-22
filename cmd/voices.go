@@ -92,31 +92,27 @@ func init() {
 				return err
 			}
 			var voices []tts.Voice
-			switch {
-			case opts.library:
+			if opts.library {
 				var more bool
 				voices, more, err = provider.elevenlabs.Library(ctx, opts.search, opts.page, opts.limit)
 				if more {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "More voices available with --page %d\n", opts.page+1)
 				}
-			case provider.elevenlabs != nil || provider.local != nil:
+			} else {
 				limit := opts.limit
 				if opts.query != "" || len(labelFilters) > 0 {
 					limit = 0
 				}
 				voices, err = client.SearchVoices(ctx, opts.search, limit)
-			case opts.search != "":
-				voices, err = client.SearchVoices(ctx, opts.search, opts.limit)
-				if err != nil {
+				if err != nil && provider.sixtydb != nil && opts.search != "" {
 					voices, err = client.ListVoices(ctx)
 					voices = filterVoicesByName(voices, opts.search)
 				}
-			default:
-				voices, err = client.ListVoices(ctx)
 			}
 			if err != nil {
 				return err
 			}
+			var missingPreviews map[string]bool
 			// v2 includes descriptions, labels and previews with each row.
 			if provider.name == providerSixtyDB && (opts.query != "" || len(labelFilters) > 0 || opts.try) {
 				cachePath, cacheErr := voiceCachePath()
@@ -133,9 +129,17 @@ func init() {
 					}
 				}
 
+				if opts.try {
+					missingPreviews = make(map[string]bool)
+				}
 				var metaCount int
-				voices, metaCount = hydrateVoices(cmd.Context(), client, voices, cache, voiceCacheTTL)
-				if metaCount == 0 && (opts.query != "" || len(labelFilters) > 0) {
+				voices, metaCount = hydrateVoices(ctx, client, voices, cache, missingPreviews)
+				if err := cmd.Context().Err(); err != nil {
+					return err
+				}
+				if ctx.Err() != nil {
+					cmd.PrintErrln("warning: voice detail lookup timed out; using available metadata")
+				} else if metaCount == 0 && (opts.query != "" || len(labelFilters) > 0) {
 					fmt.Fprintln(os.Stderr, "warning: voice metadata unavailable; matching on names only")
 				}
 
@@ -164,6 +168,24 @@ func init() {
 				voices = voices[:opts.limit]
 			}
 
+			// Refresh only selected cache hits. A live lookup already checked for a preview.
+			if len(missingPreviews) > 0 {
+				for i, voice := range voices {
+					if ctx.Err() != nil {
+						break
+					}
+					if !missingPreviews[voice.VoiceID] {
+						continue
+					}
+					if details, err := client.GetVoice(ctx, voice.VoiceID); err == nil {
+						voices[i].PreviewURL = details.PreviewURL
+					}
+				}
+				if err := cmd.Context().Err(); err != nil {
+					return err
+				}
+			}
+
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			if _, err := fmt.Fprintf(w, "VOICE ID\tNAME\tCATEGORY\n"); err != nil {
 				return err
@@ -184,7 +206,7 @@ func init() {
 				var previewed int
 				for _, v := range voices {
 					fmt.Fprintf(os.Stderr, "preview: %s (%s)\n", v.Name, v.VoiceID)
-					if opts.library && v.PreviewURL == "" {
+					if (opts.library || provider.sixtydb != nil) && strings.TrimSpace(v.PreviewURL) == "" {
 						fmt.Fprintln(os.Stderr, "preview unavailable")
 						continue
 					}

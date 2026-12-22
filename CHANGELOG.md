@@ -2,6 +2,10 @@
 
 ## 0.6.3 - Unreleased
 
+### Fixed
+- Prevent crashes when fetching 60db voice details, filter and rank before limiting search results, and avoid repeated requests for unavailable previews.
+- Keep the speech model table and documentation navigation within the screen on narrow phones.
+
 ## 0.6.2 - 2026-12-22
 
 **Highlights:** If you press Ctrl-C or lose the connection, sag now keeps your existing recording intact across all providers, including ElevenLabs HTTP streaming (#61). ElevenLabs retires legacy default voices on 2026-12-31. Check saved IDs with `sag voices` using the catalog updated in 0.6.0 (#55).

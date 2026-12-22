@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -80,58 +83,56 @@ func saveVoiceCache(path string, cache *voiceCache) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-func hydrateVoices(ctx context.Context, client tts.VoiceCatalog, voices []tts.Voice, cache *voiceCache, ttl time.Duration) ([]tts.Voice, int) {
-	if ttl <= 0 {
-		ttl = voiceCacheTTL
-	}
+func hydrateVoices(ctx context.Context, client tts.VoiceCatalog, voices []tts.Voice, cache *voiceCache, missingPreviews map[string]bool) ([]tts.Voice, int) {
 	if cache == nil {
 		cache = newVoiceCache()
 	}
 
-	results := make([]tts.Voice, len(voices))
+	results := slices.Clone(voices)
+	fetched := make([]bool, len(voices))
 	now := time.Now()
-
 	var metaCount int
-	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, voiceFetchConcurrency)
 
 	for i, v := range voices {
 		if v.VoiceID == "" {
-			results[i] = v
 			continue
 		}
-		if cached, ok := cache.Voices[v.VoiceID]; ok && now.Sub(cached.UpdatedAt) < ttl {
+		if cached, ok := cache.Voices[v.VoiceID]; ok && now.Sub(cached.UpdatedAt) < voiceCacheTTL {
 			results[i] = mergeVoice(v, cached.Voice)
+			if missingPreviews != nil && strings.TrimSpace(results[i].PreviewURL) == "" {
+				missingPreviews[v.VoiceID] = true
+			}
 			metaCount++
 			continue
 		}
 
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(index int, voice tts.Voice) {
-			defer wg.Done()
+		if ctx.Err() != nil {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			continue
+		}
+		wg.Go(func() {
 			defer func() { <-sem }()
-
-			details, err := client.GetVoice(ctx, voice.VoiceID)
-			if err != nil {
-				results[index] = voice
-				return
+			if details, err := client.GetVoice(ctx, v.VoiceID); err == nil {
+				results[i] = mergeVoice(v, details)
+				fetched[i] = true
 			}
-			merged := mergeVoice(voice, details)
-			results[index] = merged
-
-			mu.Lock()
-			cache.Voices[voice.VoiceID] = cachedVoice{
-				Voice:     merged,
-				UpdatedAt: now,
-			}
-			metaCount++
-			mu.Unlock()
-		}(i, v)
+		})
 	}
-
 	wg.Wait()
+
+	// Workers own individual rows. Update the shared cache only after all reads finish.
+	for i, fresh := range fetched {
+		if fresh {
+			cache.Voices[voices[i].VoiceID] = cachedVoice{Voice: results[i], UpdatedAt: now}
+			metaCount++
+		}
+	}
 	return results, metaCount
 }
 
@@ -150,12 +151,9 @@ func mergeVoice(base tts.Voice, details tts.Voice) tts.Voice {
 		merged.Description = details.Description
 	}
 	if len(details.Labels) > 0 {
-		if len(merged.Labels) == 0 {
-			merged.Labels = map[string]string{}
-		}
-		for key, value := range details.Labels {
-			merged.Labels[key] = value
-		}
+		merged.Labels = make(map[string]string, len(base.Labels)+len(details.Labels))
+		maps.Copy(merged.Labels, base.Labels)
+		maps.Copy(merged.Labels, details.Labels)
 	}
 	if details.PreviewURL != "" {
 		merged.PreviewURL = details.PreviewURL
