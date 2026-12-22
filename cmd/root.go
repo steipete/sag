@@ -25,7 +25,8 @@ var (
 		Example: "  sag \"Hi Peter\"\n  echo 'piped input' | sag\n  sag speak --model-id eleven_multilingual_v2 --rate 200 \"Faster speech\"\n  sag prompting",
 		Version: "0.6.2",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			cmd.SilenceUsage = cfg.Provider == providerLocal
+			// Flags and arguments are valid here, so later errors stand on their own without the full help.
+			cmd.SilenceUsage = true
 			if versionFlag {
 				fmt.Println(cmd.Root().Name(), cmd.Root().Version)
 				os.Exit(0)

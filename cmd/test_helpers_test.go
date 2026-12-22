@@ -22,6 +22,7 @@ func resetRootCommandState() {
 		cmd.SetArgs(nil)
 		cmd.SetOut(nil)
 		cmd.SetErr(nil)
+		cmd.SilenceUsage = false
 		resetFlags(cmd.Flags())
 		resetFlags(cmd.PersistentFlags())
 		for _, sub := range cmd.Commands() {
