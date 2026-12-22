@@ -1,9 +1,19 @@
 # Changelog
 
-## 0.6.1 - Unreleased
+## 0.6.1 - 2026-12-21
+
+**Highlights:** If a local Kokoro stream fails, sag keeps your existing MP3 intact (#58). ElevenLabs retires legacy default voices on 2026-12-31. Check saved IDs with `sag voices` using the updated catalog from 0.6.0 (#55).
 
 ### Fixed
 - Honor Kokoro's default voice, rank local matches before limiting results, send the selected streaming mode and protect saved MP3s if the server disconnects. Includes a tested offline setup for Apple Silicon. Thanks @peetzweg. (#46)
+
+### Recording safety
+PR #58 protects recordings for the local Kokoro workflow requested in #46. With `--provider local`, sag writes streamed MP3s to a temporary file and updates the recording only after the stream succeeds. Pipes and devices receive audio directly and can receive partial output.
+
+ElevenLabs behavior is unchanged. Ordinary HTTP streaming writes directly to the destination and can truncate an existing file if interrupted. ElevenLabs already stages `--websocket` recordings and file-only HTTP conversions with `--timestamps` and either `--no-stream` or WAV output.
+
+### Offline setup
+The [English setup guide](https://github.com/steipete/sag/blob/v0.6.1/docs/providers.md#local-kokoro) covers the configuration tested on Apple silicon with Kokoro-FastAPI v0.10.0 and Kokoro-82M v1.0. The Kokoro server can log the text it receives, even offline.
 
 ## 0.6.0 - 2026-12-21
 
