@@ -16,4 +16,4 @@ HTTP requests retry rate or concurrency rejections up to twice with backoff, res
 
 ## Playback and files
 
-Use `-o` to isolate generation from playback. Use MP3 or WAV for speakers. Raw PCM lacks a WAV header. Choose `--format wav_24000` if your plan excludes 44.1 kHz WAV. Check the default audio device, the Linux ALSA runtime and [playback settings](streaming.md). A failed generation can leave partial data. Use a new path for each timing file.
+Use `-o` to isolate generation from playback. Use MP3 or WAV for speakers. Raw PCM lacks a WAV header. Choose `--format wav_24000` if your plan excludes 44.1 kHz WAV. Check the default audio device, the Linux ALSA runtime and [playback settings](streaming.md). An interrupted generation leaves [existing recordings intact](streaming.md#recording-safety). Timing data can be incomplete. Use a new path for each timing file.

@@ -371,8 +371,13 @@ func runElevenLabs(ctx context.Context, cmd *cobra.Command, client *elevenlabs.C
 	r.Headers = &headers
 	start := time.Now()
 	var count int64
-	o.stageOutput = !o.play && o.timestamps != "" && (!o.stream || elevenlabs.RequiresConversion(o.outputFmt))
-	if o.stream || o.stageOutput {
+	timedDownload := !o.play && o.timestamps != "" && (!o.stream || elevenlabs.RequiresConversion(o.outputFmt))
+	if o.stream || timedDownload {
+		if o.websocket || timedDownload {
+			o.recording.regularOnly = true
+		} else {
+			o.recording.createMode = 0666
+		}
 		count, err = streamAndPlay(ctx, o, func(ctx context.Context) (io.ReadCloser, error) {
 			if o.websocket {
 				return client.StreamInput(ctx, o.voiceID, r, input, o.socket)
